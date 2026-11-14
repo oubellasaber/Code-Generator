@@ -20,9 +20,9 @@ const FeedbackSystem = () => {
   const [isValidating, setIsValidating] = useState(false);
   const [isCorrecting, setIsCorrecting] = useState(false);
   const [correctedCode, setCorrectedCode] = useState("");
-  const [feedbackType, setFeedbackType] = useState("");
+  const [feedbackType, setFeedbackType] = useState("positive");
   const [feedbackComment, setFeedbackComment] = useState("");
-  const [rating, setRating] = useState(0);
+  const [rating, setRating] = useState(5);
   const [showFeedbackForm, setShowFeedbackForm] = useState(false);
   const [appliedFixes, setAppliedFixes] = useState([]);
   const [highlightedLine, setHighlightedLine] = useState(null);
@@ -48,9 +48,10 @@ main()`;
 
   // ✅ Mets l’URL correcte selon ton backend:
   // - Si tu as main.py avec prefix "/api" + feedback_routes prefix "/feedback" => /api/feedback/validate
-  const VALIDATE_URL = "http://127.0.0.1:8000/api/feedback/validate";
-  const CORRECTION_URL = "http://127.0.0.1:8000/api/correction/";
-  const SUBMIT_FEEDBACK_URL = "http://127.0.0.1:8000/api/feedback/feedback";
+  const API_BASE = "http://localhost:8000";
+  const VALIDATE_URL = `${API_BASE}/api/feedback/validate`;
+  const CORRECTION_URL = `${API_BASE}/api/correction/`;
+  const SUBMIT_FEEDBACK_URL = `${API_BASE}/api/feedback/feedback`;
 
   const validateCode = async () => {
     setIsValidating(true);

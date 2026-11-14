@@ -307,7 +307,12 @@ def analyze(req: AnalyzeRequest, current_user: User = Depends(get_current_user))
         intent = "give feedback"
     else:
         intent = "general question"
-    return {"intent": intent, "score": 0.95}
+    return {
+        "intent": [
+            {"label": intent, "score": 0.95}
+        ],
+        "score": 0.95
+    }
 
 @app.post("/code/explain")
 def explain(req: CodeRequest, current_user: User = Depends(get_current_user)):

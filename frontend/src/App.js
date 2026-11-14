@@ -228,29 +228,36 @@ function App() {
       setTestsResult(null);
       setExplanationResult(null);
 
-      // Make all API calls in parallel
-      const [intentRes, feedbackRes, testsRes, explainRes] = await Promise.all([
-        axios.post(`${API_URL}/analyze`, { text: inputText }, {
-          headers: { Authorization: `Bearer ${token}` }
-        }),
-        axios.post(`${API_URL}/code/feedback`, { code: inputText }, {
-          headers: { Authorization: `Bearer ${token}` }
-        }),
-        axios.post(`${API_URL}/code/tests`, { code: inputText }, {
-          headers: { Authorization: `Bearer ${token}` }
-        }),
-        axios.post(`${API_URL}/code/explain`, {
-          code: inputText,
-          level: explainLevel,
-        }, {
-          headers: { Authorization: `Bearer ${token}` }
-        })
-      ]);
+      const authHeaders = { headers: { Authorization: `Bearer ${token}` } };
 
-      setIntentResult(intentRes.data);
-      setFeedbackResult(feedbackRes.data);
-      setTestsResult(testsRes.data);
-      setExplanationResult(explainRes.data);
+      // Execute sequentially to avoid API burst rate-limits and show progressive results
+      try {
+        const intentRes = await axios.post(`${API_URL}/analyze`, { text: inputText }, authHeaders);
+        setIntentResult(intentRes.data);
+      } catch (e) {
+        console.warn("Intent analysis error:", e);
+      }
+
+      try {
+        const explainRes = await axios.post(`${API_URL}/code/explain`, { code: inputText, level: explainLevel }, authHeaders);
+        setExplanationResult(explainRes.data);
+      } catch (e) {
+        console.warn("Explanation error:", e);
+      }
+
+      try {
+        const feedbackRes = await axios.post(`${API_URL}/code/feedback`, { code: inputText }, authHeaders);
+        setFeedbackResult(feedbackRes.data);
+      } catch (e) {
+        console.warn("Feedback error:", e);
+      }
+
+      try {
+        const testsRes = await axios.post(`${API_URL}/code/tests`, { code: inputText }, authHeaders);
+        setTestsResult(testsRes.data);
+      } catch (e) {
+        console.warn("Tests error:", e);
+      }
 
     } catch (error) {
       console.error("Error:", error);
