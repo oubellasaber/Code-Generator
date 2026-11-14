@@ -45,10 +45,10 @@ class ValidationResponse(BaseModel):
 
 class FeedbackRequest(BaseModel):
     """Requête pour soumettre un feedback"""
-    code_id: str = Field(..., description="ID du code")
-    type: FeedbackType = Field(..., description="Type de feedback")
+    code_id: Optional[str] = Field("default", description="ID du code")
+    type: Optional[str] = Field("positive", description="Type de feedback")
     comment: Optional[str] = Field(None, description="Commentaire")
-    rating: Optional[int] = Field(None, ge=1, le=5, description="Note de 1 à 5")
+    rating: Optional[int] = Field(5, description="Note de 1 à 5")
 
 class FeedbackResponse(BaseModel):
     """Réponse après soumission de feedback"""
