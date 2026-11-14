@@ -37,6 +37,15 @@ class User(Base):
         back_populates="user",
         cascade="all, delete-orphan"
     )
+    feedbacks = relationship(
+        "Feedback",
+        back_populates="user",
+        cascade="all, delete-orphan"
+    )
+    validations = relationship(
+        "CodeValidation",
+        back_populates="user",
+    )
 
     def __repr__(self):
         return f"<User(id={self.id}, username='{self.username}', email='{self.email}')>"
@@ -47,7 +56,9 @@ class Analysis(Base):
     __tablename__ = "analyses"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"))
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
     input_text = Column(Text)
     language = Column(String(20))
     intent = Column(String(255))
@@ -69,7 +80,9 @@ class CodeHistory(Base):
     __tablename__ = "code_history"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
     query = Column(Text, nullable=False)
     generated_code = Column(Text, nullable=False)
     explanation = Column(Text, nullable=True)
@@ -91,15 +104,49 @@ class CodeValidation(Base):
     __tablename__ = "code_validations"
 
     id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     language = Column(String(20))
     quality_score = Column(Float)
     total_issues = Column(Integer)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
+    user = relationship("User", back_populates="validations")
+
     def __repr__(self):
         return (
             f"<CodeValidation(id={self.id}, language='{self.language}', "
             f"quality_score={self.quality_score})>"
+        )
+
+
+# ---------------------- FEEDBACK ----------------------
+class Feedback(Base):
+    __tablename__ = "feedbacks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    code_id = Column(String(100), nullable=False, index=True)
+    type = Column(String(20), nullable=False, default="positive")
+    comment = Column(Text, nullable=True)
+    rating = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    user = relationship("User", back_populates="feedbacks")
+
+    def __repr__(self):
+        return (
+            f"<Feedback(id={self.id}, code_id='{self.code_id}', "
+            f"type='{self.type}', rating={self.rating})>"
         )
 
 
@@ -115,7 +162,8 @@ def get_all_models():
         User,
         Analysis,
         CodeHistory,
-        CodeValidation
+        CodeValidation,
+        Feedback
     ]
 
 

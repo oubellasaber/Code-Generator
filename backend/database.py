@@ -65,6 +65,21 @@ def create_tables():
     import models
     import models_extra  # noqa: F401 - ensure all models are registered
 
+    # One-time compatibility: the legacy code_validations table predates the
+    # user_id column and was never written to, so recreating it is safe.
+    inspector = inspect(engine)
+    if "code_validations" in inspector.get_table_names():
+        columns = {
+            column["name"]
+            for column in inspector.get_columns("code_validations")
+        }
+        if "user_id" not in columns:
+            print(
+                "⚠️ Legacy code_validations table found without user_id; "
+                "recreating it."
+            )
+            models.CodeValidation.__table__.drop(bind=engine, checkfirst=True)
+
     print(f"🔄 Creating tables in database: {settings.db_name}")
     Base.metadata.create_all(bind=engine)
 

@@ -19,6 +19,7 @@ class CodeResponse(BaseModel):
 
 class AnalyzeRequest(BaseModel):
     text: str = Field(min_length=1, max_length=_settings.max_prompt_chars)
+    language: str | None = Field(default=None, max_length=20)
 
 
 class CodeRequest(BaseModel):

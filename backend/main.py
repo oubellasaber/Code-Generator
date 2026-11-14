@@ -28,6 +28,8 @@ from routes.correction_routes import router as correction_router
 from routes.feedback_routes import router as feedback_router
 from schemas.ai_schemas import AnalyzeRequest, CodeRequest, CodeResponse, InputText
 from services.llm.base import BaseLLMProvider
+from repositories import analysis as analysis_repo
+from repositories import history as history_repo
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -151,14 +153,8 @@ def create_app() -> FastAPI:
         db: Session = Depends(get_db),
         llm: BaseLLMProvider = Depends(get_llm),
     ) -> CodeResponse:
-        existing = (
-            db.query(CodeHistory)
-            .filter(
-                CodeHistory.user_id == current_user.id,
-                CodeHistory.query == payload.text,
-                CodeHistory.language == payload.language,
-            )
-            .first()
+        existing = history_repo.find_existing(
+            db, current_user.id, payload.text, payload.language
         )
         if existing:
             return CodeResponse(
@@ -187,9 +183,7 @@ def create_app() -> FastAPI:
             timestamp=datetime.now(timezone.utc),
         )
         try:
-            db.add(entry)
-            db.commit()
-            db.refresh(entry)
+            history_repo.save(db, entry)
         except Exception:
             db.rollback()
             logger.exception("Could not save generation history")
@@ -197,7 +191,6 @@ def create_app() -> FastAPI:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Could not save the generated code.",
             )
-
         return CodeResponse(
             generated_code=code,
             explanation="",
@@ -212,12 +205,7 @@ def create_app() -> FastAPI:
         current_user: User = Depends(get_current_user),
         db: Session = Depends(get_db),
     ):
-        return (
-            db.query(CodeHistory)
-            .filter(CodeHistory.user_id == current_user.id)
-            .order_by(CodeHistory.timestamp.desc())
-            .all()
-        )
+        return history_repo.list_for_user(db, current_user.id)
 
     # -------------------------------
     # Analysis helpers
@@ -227,7 +215,11 @@ def create_app() -> FastAPI:
         tags=["Analysis"],
         dependencies=[Depends(rate_limit("analyze", limit=30, window_seconds=60))],
     )
-    def analyze(req: AnalyzeRequest, current_user: User = Depends(get_current_user)):
+    def analyze(
+        req: AnalyzeRequest,
+        current_user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ):
         # Deterministic fallback until the provider-backed classifier lands.
         text_value = req.text.lower()
         if any(
@@ -246,6 +238,18 @@ def create_app() -> FastAPI:
             intent = "give feedback"
         else:
             intent = "general question"
+
+        try:
+            analysis_repo.save(
+                db,
+                user_id=current_user.id,
+                input_text=req.text,
+                language=req.language,
+                intent=intent,
+            )
+        except Exception:
+            db.rollback()
+            logger.warning("Could not persist analysis result", exc_info=True)
 
         return {"intent": [{"label": intent, "score": 0.95}], "score": 0.95}
 
