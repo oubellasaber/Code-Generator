@@ -1,8 +1,13 @@
 """
-Modèle de validation de code avec CodeBERT
+Modèle de validation de code avec CodeBERT (avec fallback léger)
 """
-from transformers import AutoTokenizer, AutoModel
-import torch
+try:
+    from transformers import AutoTokenizer, AutoModel
+    import torch
+    HAS_TRANSFORMERS = True
+except ImportError:
+    HAS_TRANSFORMERS = False
+
 from typing import Dict, List
 import os
 
@@ -10,26 +15,27 @@ class CodeValidationModel:
     """Modèle pour valider la qualité du code"""
     
     def __init__(self):
-        """Initialise le modèle CodeBERT"""
-        print("Chargement du modèle de validation...")
-        
-        try:
-            # Charger le tokenizer et le modèle
-            self.tokenizer = AutoTokenizer.from_pretrained(
-                "microsoft/codebert-base",
-                cache_dir="./models_cache"
-            )
-            self.model = AutoModel.from_pretrained(
-                "microsoft/codebert-base",
-                cache_dir="./models_cache"
-            )
-            self.model.eval()  # Mode évaluation
-            
-            print("Modèle de validation chargé avec succès!")
-            
-        except Exception as e:
-            print(f" Erreur lors du chargement du modèle: {e}")
-            raise
+        """Initialise le modèle CodeBERT ou bascule en mode analyse statique"""
+        self.tokenizer = None
+        self.model = None
+
+        if HAS_TRANSFORMERS:
+            try:
+                print("Chargement du modèle de validation CodeBERT...")
+                self.tokenizer = AutoTokenizer.from_pretrained(
+                    "microsoft/codebert-base",
+                    cache_dir="./models_cache"
+                )
+                self.model = AutoModel.from_pretrained(
+                    "microsoft/codebert-base",
+                    cache_dir="./models_cache"
+                )
+                self.model.eval()
+                print("Modèle de validation chargé avec succès!")
+            except Exception as e:
+                print(f"⚠️ CodeBERT non disponible, mode statique activé: {e}")
+        else:
+            print("ℹ️ Mode statique activé pour la validation (sans transformers)")
     
     def validate_code(self, code: str, language: str = "python") -> Dict:
         """
@@ -87,6 +93,12 @@ class CodeValidationModel:
         Returns:
             float: Score de qualité entre 0 et 10
         """
+        if not HAS_TRANSFORMERS or self.model is None or self.tokenizer is None:
+            # Fallback when transformers is not loaded
+            issues = self._detect_basic_issues(code)
+            deduction = min(len(issues) * 1.5, 6.0)
+            return round(max(10.0 - deduction, 4.0), 2)
+
         try:
             # Tokenizer le code
             inputs = self.tokenizer(
