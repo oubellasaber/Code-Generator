@@ -20,6 +20,7 @@ class NvidiaProvider(BaseLLMProvider):
         }
 
     def _call(self, system_prompt: str, user_prompt: str, max_tokens: int = 1500, temperature: float = 0.2) -> str:
+        import time
         payload = {
             "model": self.model,
             "messages": [
@@ -30,16 +31,37 @@ class NvidiaProvider(BaseLLMProvider):
             "max_tokens": max_tokens
         }
 
-        try:
-            response = requests.post(self.url, headers=self.headers, json=payload, timeout=45)
-            response.raise_for_status()
-            data = response.json()
-            return data["choices"][0]["message"]["content"].strip()
-        except requests.exceptions.HTTPError as e:
-            error_detail = response.text if response else str(e)
-            raise RuntimeError(f"NVIDIA API Error ({response.status_code}): {error_detail}")
-        except Exception as e:
-            raise RuntimeError(f"Failed to communicate with NVIDIA API: {str(e)}")
+        last_error = None
+        for attempt in range(4):
+            try:
+                response = requests.post(self.url, headers=self.headers, json=payload, timeout=45)
+                if response.status_code == 429:
+                    # Handle rate limit with Retry-After or exponential backoff
+                    retry_after = float(response.headers.get("Retry-After", 3.5 * (attempt + 1)))
+                    time.sleep(retry_after)
+                    continue
+                elif response.status_code == 503 and attempt < 3:
+                    time.sleep(2.0 * (attempt + 1))
+                    continue
+
+                response.raise_for_status()
+                data = response.json()
+                choice = data["choices"][0]["message"]
+                content = choice.get("content") or choice.get("reasoning_content") or ""
+                return content.strip()
+            except requests.exceptions.HTTPError as e:
+                error_detail = response.text if response else str(e)
+                last_error = RuntimeError(f"NVIDIA API Error ({response.status_code}): {error_detail}")
+                if attempt < 3:
+                    time.sleep(2.0 * (attempt + 1))
+                    continue
+            except Exception as e:
+                last_error = RuntimeError(f"Failed to communicate with NVIDIA API: {str(e)}")
+                if attempt < 3:
+                    time.sleep(2.0 * (attempt + 1))
+                    continue
+
+        raise last_error
 
     def _clean_code_block(self, text: str) -> str:
         """Strip markdown fences ```python ... ``` if the model wraps it."""
