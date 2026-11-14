@@ -75,7 +75,7 @@ def _check_java_delimiters(code: str) -> tuple[bool, list[dict]]:
     stack: list[tuple[str, int]] = []
     line = 1
 
-    for index, char in enumerate(cleaned):
+    for char in cleaned:
         if char == "\n":
             line += 1
         elif char in "([{":

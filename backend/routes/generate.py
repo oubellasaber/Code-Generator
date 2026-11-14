@@ -64,7 +64,7 @@ def generate(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Code generation failed. Please try again later.",
-        )
+        ) from None
 
     entry = CodeHistory(
         user_id=current_user.id,
@@ -82,7 +82,7 @@ def generate(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not save the generated code.",
-        )
+        ) from None
 
     return CodeResponse(
         generated_code=code,

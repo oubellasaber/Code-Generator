@@ -10,8 +10,8 @@ from core.config import get_settings
 from core.security import TokenError, decode_access_token
 from database import get_db
 from models import User
-from services.llm import BaseLLMProvider, get_llm_provider
 from services.auth import get_user_by_username
+from services.llm import BaseLLMProvider, get_llm_provider
 
 # auto_error=False lets us support both mandatory auth endpoints and
 # "optional auth" tool endpoints without a custom header parser.

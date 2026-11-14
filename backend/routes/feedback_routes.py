@@ -51,7 +51,7 @@ async def validate_code(
         raise HTTPException(
             status_code=500,
             detail="Code validation failed. Please try again later.",
-        )
+        ) from None
 
     # Persisting the validation must not break the response if the DB is down.
     try:
@@ -102,7 +102,7 @@ async def submit_feedback(
         raise HTTPException(
             status_code=500,
             detail="Could not save the feedback. Please try again later.",
-        )
+        ) from None
 
     return FeedbackResponse(
         success=True,

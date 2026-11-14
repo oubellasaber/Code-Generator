@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -66,4 +65,4 @@ class Token(BaseModel):
 class TokenData(BaseModel):
     """Decoded token payload used internally."""
 
-    username: Optional[str] = None
+    username: str | None = None

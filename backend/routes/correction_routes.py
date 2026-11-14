@@ -31,7 +31,7 @@ def correct_code(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Code correction failed. Please try again later.",
-        )
+        ) from None
 
     return {
         "original_code": payload.code,

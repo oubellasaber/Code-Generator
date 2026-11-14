@@ -87,7 +87,7 @@ def explain(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Code explanation failed. Please try again later.",
-        )
+        ) from None
 
 
 @router.post(
@@ -107,7 +107,7 @@ def feedback(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Code review failed. Please try again later.",
-        )
+        ) from None
 
 
 @router.post(
@@ -127,4 +127,4 @@ def tests(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Unit test generation failed. Please try again later.",
-        )
+        ) from None
