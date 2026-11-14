@@ -1,4 +1,5 @@
 import logging
+import json
 import random
 import re
 import time
@@ -207,3 +208,51 @@ class NvidiaProvider(BaseLLMProvider):
             "3) Suggestions for optimization and best practices."
         )
         return self._call(system, f"Perform a code review for this code:\n\n```\n{code}\n```")
+
+    def classify_intent(self, text: str) -> dict:
+        labels = "explain code, generate tests, give feedback, general question"
+        system = (
+            "You classify user requests for a code assistant. "
+            f"Choose exactly one label from: {labels}. "
+            'Reply with ONLY JSON: {"intent": "<label>", '
+            '"confidence": <number between 0 and 1>}'
+        )
+        raw = self._call(system, text, max_tokens=80, temperature=0.0)
+        data = self._parse_json(raw)
+
+        intent = str(data.get("intent", "")).strip().lower()
+        aliases = {
+            "explain": "explain code",
+            "explanation": "explain code",
+            "tests": "generate tests",
+            "test": "generate tests",
+            "feedback": "give feedback",
+            "review": "give feedback",
+            "general": "general question",
+        }
+        intent = aliases.get(intent, intent)
+        if intent not in {
+            "explain code",
+            "generate tests",
+            "give feedback",
+            "general question",
+        }:
+            raise ValueError(f"Unexpected intent label: {data.get('intent')!r}")
+
+        try:
+            confidence = float(data.get("confidence", 0.7))
+        except (TypeError, ValueError):
+            confidence = 0.7
+
+        return {
+            "intent": intent,
+            "confidence": max(0.0, min(confidence, 1.0)),
+        }
+
+    def _parse_json(self, raw: str) -> dict:
+        text = self._clean_code_block(raw)
+        start = text.find("{")
+        end = text.rfind("}")
+        if start == -1 or end == -1:
+            raise ValueError("Model did not return a JSON object")
+        return json.loads(text[start : end + 1])

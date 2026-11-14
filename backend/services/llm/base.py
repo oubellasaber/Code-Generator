@@ -27,3 +27,8 @@ class BaseLLMProvider(ABC):
     def review_code(self, code: str) -> str:
         """Review code quality and return feedback."""
         pass
+
+    @abstractmethod
+    def classify_intent(self, text: str) -> dict:
+        """Classify the user's intent as {intent, confidence}."""
+        pass

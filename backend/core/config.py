@@ -90,6 +90,12 @@ class Settings(BaseSettings):
     max_code_chars: int = Field(default=20_000, ge=1, le=200_000)
 
     # ---------------------------------------------------------------
+    # Runtime behaviour
+    # ---------------------------------------------------------------
+    validation_mode: Literal["static", "codebert"] = "static"
+    auto_create_tables: bool = True
+
+    # ---------------------------------------------------------------
     # Validators / computed values
     # ---------------------------------------------------------------
     @field_validator("secret_key")

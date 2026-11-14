@@ -2,34 +2,30 @@
 """FastAPI application entry point.
 
 Configuration, security and logging live in ``core/`` and are injected through
-``api/deps.py``. Route modules are registered below.
+``api/deps.py``. Endpoints are organised in ``routes/``; this module only wires
+the application together.
 """
 
 from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.deps import get_current_user, get_llm
 from core.config import get_settings
 from core.logging import RequestContextMiddleware, configure_logging
-from core.ratelimit import rate_limit
 from database import create_tables, get_db
-from models import CodeHistory, User
+from routes.analysis import router as analysis_router
 from routes.auth import router as auth_router
 from routes.correction_routes import router as correction_router
 from routes.feedback_routes import router as feedback_router
-from schemas.ai_schemas import AnalyzeRequest, CodeRequest, CodeResponse, InputText
-from services.llm.base import BaseLLMProvider
-from repositories import analysis as analysis_repo
-from repositories import history as history_repo
+from routes.generate import router as generate_router
+from routes.history import router as history_router
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -45,11 +41,18 @@ async def lifespan(app: FastAPI):
         settings.app_env,
     )
     logger.info("LLM provider configured: %s", settings.llm_provider)
-    try:
-        create_tables()
-    except Exception as exc:  # pragma: no cover - depends on the environment
-        logger.error("Database initialization failed: %s", exc)
-        logger.error("The API will start, but database endpoints will fail until it is fixed.")
+
+    if settings.auto_create_tables:
+        try:
+            create_tables()
+        except Exception as exc:  # pragma: no cover - depends on the environment
+            logger.error("Database initialization failed: %s", exc)
+            logger.error(
+                "The API will start, but database endpoints will fail until it is fixed."
+            )
+    else:
+        logger.info("AUTO_CREATE_TABLES is disabled; skipping schema bootstrap")
+
     yield
     logger.info("Shutting down %s", settings.app_name)
 
@@ -104,6 +107,9 @@ def create_app() -> FastAPI:
     # Routers
     # -------------------------------
     app.include_router(auth_router)
+    app.include_router(generate_router)
+    app.include_router(history_router)
+    app.include_router(analysis_router)
     app.include_router(feedback_router, prefix="/api")
     app.include_router(correction_router, prefix="/api")
 
@@ -129,186 +135,6 @@ def create_app() -> FastAPI:
             "version": settings.app_version,
             "environment": settings.app_env,
         }
-
-    @app.get("/prompts", tags=["Generation"])
-    def get_prompts():
-        return [
-            "Create a calculator in Python",
-            "Reverse a string in Python",
-            "Find the maximum number in a list",
-        ]
-
-    # -------------------------------
-    # Generation
-    # -------------------------------
-    @app.post(
-        "/generate",
-        response_model=CodeResponse,
-        tags=["Generation"],
-        dependencies=[Depends(rate_limit("generate", limit=20, window_seconds=60))],
-    )
-    def generate(
-        payload: InputText,
-        current_user: User = Depends(get_current_user),
-        db: Session = Depends(get_db),
-        llm: BaseLLMProvider = Depends(get_llm),
-    ) -> CodeResponse:
-        existing = history_repo.find_existing(
-            db, current_user.id, payload.text, payload.language
-        )
-        if existing:
-            return CodeResponse(
-                generated_code=existing.generated_code,
-                explanation=existing.explanation or "",
-                language=payload.language,
-            )
-
-        try:
-            code = llm.generate_code(payload.text, payload.language)
-        except Exception:
-            logger.exception(
-                "Code generation failed for user %s", current_user.username
-            )
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Code generation failed. Please try again later.",
-            )
-
-        entry = CodeHistory(
-            user_id=current_user.id,
-            query=payload.text,
-            generated_code=code,
-            explanation="",
-            language=payload.language,
-            timestamp=datetime.now(timezone.utc),
-        )
-        try:
-            history_repo.save(db, entry)
-        except Exception:
-            db.rollback()
-            logger.exception("Could not save generation history")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Could not save the generated code.",
-            )
-        return CodeResponse(
-            generated_code=code,
-            explanation="",
-            language=payload.language,
-        )
-
-    # -------------------------------
-    # History
-    # -------------------------------
-    @app.get("/history", tags=["History"])
-    def get_history(
-        current_user: User = Depends(get_current_user),
-        db: Session = Depends(get_db),
-    ):
-        return history_repo.list_for_user(db, current_user.id)
-
-    # -------------------------------
-    # Analysis helpers
-    # -------------------------------
-    @app.post(
-        "/analyze",
-        tags=["Analysis"],
-        dependencies=[Depends(rate_limit("analyze", limit=30, window_seconds=60))],
-    )
-    def analyze(
-        req: AnalyzeRequest,
-        current_user: User = Depends(get_current_user),
-        db: Session = Depends(get_db),
-    ):
-        # Deterministic fallback until the provider-backed classifier lands.
-        text_value = req.text.lower()
-        if any(
-            keyword in text_value
-            for keyword in ["explain", "understand", "what does", "comment"]
-        ):
-            intent = "explain code"
-        elif any(
-            keyword in text_value for keyword in ["test", "unit test", "pytest"]
-        ):
-            intent = "generate tests"
-        elif any(
-            keyword in text_value
-            for keyword in ["feedback", "review", "critique", "improve"]
-        ):
-            intent = "give feedback"
-        else:
-            intent = "general question"
-
-        try:
-            analysis_repo.save(
-                db,
-                user_id=current_user.id,
-                input_text=req.text,
-                language=req.language,
-                intent=intent,
-            )
-        except Exception:
-            db.rollback()
-            logger.warning("Could not persist analysis result", exc_info=True)
-
-        return {"intent": [{"label": intent, "score": 0.95}], "score": 0.95}
-
-    @app.post(
-        "/code/explain",
-        tags=["Analysis"],
-        dependencies=[Depends(rate_limit("explain", limit=20, window_seconds=60))],
-    )
-    def explain(
-        req: CodeRequest,
-        current_user: User = Depends(get_current_user),
-        llm: BaseLLMProvider = Depends(get_llm),
-    ):
-        try:
-            return {"explanation": llm.explain_code(req.code, req.level or "beginner")}
-        except Exception:
-            logger.exception("Code explanation failed")
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Code explanation failed. Please try again later.",
-            )
-
-    @app.post(
-        "/code/feedback",
-        tags=["Analysis"],
-        dependencies=[Depends(rate_limit("feedback", limit=20, window_seconds=60))],
-    )
-    def feedback(
-        req: CodeRequest,
-        current_user: User = Depends(get_current_user),
-        llm: BaseLLMProvider = Depends(get_llm),
-    ):
-        try:
-            return {"feedback": llm.review_code(req.code)}
-        except Exception:
-            logger.exception("Code review failed")
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Code review failed. Please try again later.",
-            )
-
-    @app.post(
-        "/code/tests",
-        tags=["Analysis"],
-        dependencies=[Depends(rate_limit("tests", limit=20, window_seconds=60))],
-    )
-    def tests(
-        req: CodeRequest,
-        current_user: User = Depends(get_current_user),
-        llm: BaseLLMProvider = Depends(get_llm),
-    ):
-        try:
-            return {"tests": llm.generate_tests(req.code)}
-        except Exception:
-            logger.exception("Unit test generation failed")
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Unit test generation failed. Please try again later.",
-            )
 
     return app
 

@@ -13,7 +13,6 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from ai.validation_model import get_validation_model
 from api.deps import require_tool_access
 from core.ratelimit import rate_limit
 from database import get_db
@@ -27,6 +26,7 @@ from models_extra.feedback import (
 )
 from repositories import feedback as feedback_repo
 from repositories import validation as validation_repo
+from services.validation import validate_code as run_validation
 
 logger = logging.getLogger(__name__)
 
@@ -45,8 +45,7 @@ async def validate_code(
 ) -> ValidationResponse:
     """Valide le code source avec le modèle IA."""
     try:
-        validator = get_validation_model()
-        result = validator.validate_code(request.code, request.language)
+        result = run_validation(request.code, request.language)
     except Exception:
         logger.exception("Code validation failed")
         raise HTTPException(
