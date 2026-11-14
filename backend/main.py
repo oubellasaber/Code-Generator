@@ -1,4 +1,23 @@
 # backend/main.py
+import os
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    # Lightweight fallback parser if python-dotenv is not installed
+    env_file = os.path.join(os.path.dirname(__file__), ".env")
+    if os.path.exists(env_file):
+        with open(env_file, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key, val = line.split("=", 1)
+                    key = key.strip()
+                    val = val.split("#")[0].strip()
+                    if key not in os.environ:
+                        os.environ[key] = val
+
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
@@ -23,15 +42,13 @@ from routes.feedback_routes import router as feedback_router  # Feedback routes
 from routes.correction_routes import router as correction_router  # Correction routes
 
 # -------------------------------
-# AI & Services
+# AI & Services (Provider Pattern)
 # -------------------------------
 from schemas.ai_schemas import InputText, CodeResponse
-from ai.generator import generate_with_ai
+from services.llm import get_llm_provider
 from services.history import find_existing, save_history
-from ai.analyze import analyze_text
-from ai.explain import explain_code
-from ai.feedback import give_feedback
-from ai.tests import generate_tests
+
+llm = get_llm_provider()
 
 # -------------------------------
 # Security Configuration
@@ -238,8 +255,9 @@ def generate(
                 language=payload.language,
             )
 
-        code = generate_with_ai(payload.text, payload.language)
-        explanation = f"This code was generated locally.\n\nCode Preview:\n{code[:300]}..."
+        code = llm.generate_code(payload.text, payload.language)
+        provider_name = os.getenv("LLM_PROVIDER", "NVIDIA").upper()
+        explanation = f"Generated via {provider_name} ({getattr(llm, 'model', 'cloud')}).\n\nCode Preview:\n{code[:300]}..."
 
         entry = CodeHistory(
             user_id=current_user.id,
@@ -280,19 +298,28 @@ def get_history(
 # -------------------------------
 @app.post("/analyze")
 def analyze(req: AnalyzeRequest, current_user: User = Depends(get_current_user)):
-    return analyze_text(req.text)
+    t = req.text.lower()
+    if any(k in t for k in ["explain", "understand", "what does", "comment"]):
+        intent = "explain code"
+    elif any(k in t for k in ["test", "unit test", "pytest"]):
+        intent = "generate tests"
+    elif any(k in t for k in ["feedback", "review", "critique", "improve"]):
+        intent = "give feedback"
+    else:
+        intent = "general question"
+    return {"intent": intent, "score": 0.95}
 
 @app.post("/code/explain")
 def explain(req: CodeRequest, current_user: User = Depends(get_current_user)):
-    return {"explanation": explain_code(req.code, req.level)}
+    return {"explanation": llm.explain_code(req.code, req.level or "beginner")}
 
 @app.post("/code/feedback")
 def feedback(req: CodeRequest, current_user: User = Depends(get_current_user)):
-    return {"feedback": give_feedback(req.code)}
+    return {"feedback": llm.review_code(req.code)}
 
 @app.post("/code/tests")
 def tests(req: CodeRequest, current_user: User = Depends(get_current_user)):
-    return {"tests": generate_tests(req.code)}
+    return {"tests": llm.generate_tests(req.code)}
 
 # -------------------------------
 # Startup: create tables
