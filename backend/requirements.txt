@@ -1,0 +1,15 @@
+# requirements.txt - CORRECTED VERSION
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+sqlalchemy==2.0.23
+pymysql==1.1.0
+python-dotenv==1.0.0
+pydantic==2.5.0
+python-jose[cryptography]==3.3.0
+passlib[bcrypt,argon2]==1.7.4
+torch==2.1.0
+transformers==4.36.0
+accelerate==0.25.0
+sentencepiece==0.1.99
+protobuf==3.20.3
+python-multipart==0.0.6
