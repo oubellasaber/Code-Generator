@@ -19,47 +19,52 @@ class NvidiaProvider(BaseLLMProvider):
             "Content-Type": "application/json"
         }
 
-    def _call(self, system_prompt: str, user_prompt: str, max_tokens: int = 1500, temperature: float = 0.2) -> str:
+    def _call(self, system_prompt: str, user_prompt: str, max_tokens: int = 800, temperature: float = 0.2) -> str:
         import time
-        payload = {
-            "model": self.model,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt}
-            ],
-            "temperature": temperature,
-            "max_tokens": max_tokens
-        }
+        active_model = os.getenv("NVIDIA_MODEL", self.model)
+        models_to_try = [active_model]
+        if "google/gemma-4-31b-it" not in models_to_try:
+            models_to_try.append("google/gemma-4-31b-it")
 
         last_error = None
-        for attempt in range(4):
-            try:
-                response = requests.post(self.url, headers=self.headers, json=payload, timeout=45)
-                if response.status_code == 429:
-                    # Handle rate limit with Retry-After or exponential backoff
-                    retry_after = float(response.headers.get("Retry-After", 3.5 * (attempt + 1)))
-                    time.sleep(retry_after)
-                    continue
-                elif response.status_code == 503 and attempt < 3:
-                    time.sleep(2.0 * (attempt + 1))
-                    continue
+        for current_model in models_to_try:
+            payload = {
+                "model": current_model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt}
+                ],
+                "temperature": temperature,
+                "max_tokens": max_tokens
+            }
 
-                response.raise_for_status()
-                data = response.json()
-                choice = data["choices"][0]["message"]
-                content = choice.get("content") or choice.get("reasoning_content") or ""
-                return content.strip()
-            except requests.exceptions.HTTPError as e:
-                error_detail = response.text if response else str(e)
-                last_error = RuntimeError(f"NVIDIA API Error ({response.status_code}): {error_detail}")
-                if attempt < 3:
-                    time.sleep(2.0 * (attempt + 1))
-                    continue
-            except Exception as e:
-                last_error = RuntimeError(f"Failed to communicate with NVIDIA API: {str(e)}")
-                if attempt < 3:
-                    time.sleep(2.0 * (attempt + 1))
-                    continue
+            for attempt in range(2):
+                try:
+                    response = requests.post(self.url, headers=self.headers, json=payload, timeout=25)
+                    if response.status_code == 429:
+                        retry_after = float(response.headers.get("Retry-After", 2.5 * (attempt + 1)))
+                        time.sleep(retry_after)
+                        continue
+                    elif response.status_code in (503, 504) and attempt < 1:
+                        time.sleep(1.5)
+                        continue
+
+                    response.raise_for_status()
+                    data = response.json()
+                    choice = data["choices"][0]["message"]
+                    content = choice.get("content") or choice.get("reasoning_content") or ""
+                    if content.strip():
+                        return content.strip()
+                except requests.exceptions.Timeout:
+                    last_error = RuntimeError(f"Timeout on model {current_model}")
+                    break  # Move to next fallback model immediately!
+                except requests.exceptions.HTTPError as e:
+                    error_detail = response.text if response else str(e)
+                    last_error = RuntimeError(f"NVIDIA API Error ({response.status_code}): {error_detail}")
+                    if response.status_code in (404, 410):
+                        break  # Model deprecated, switch model immediately
+                except Exception as e:
+                    last_error = RuntimeError(f"Failed to communicate with NVIDIA API: {str(e)}")
 
         raise last_error
 
