@@ -224,6 +224,8 @@ Once the backend is running, open the interactive Swagger UI at:
 
 *⚠️ Optional* means the endpoint works anonymously for frontend compatibility, but accepts a JWT and records `user_id` when present. Set `REQUIRE_AUTH_FOR_TOOLS=True` to require a token everywhere.
 
+`POST /generate` accepts `{"text": "...", "language": "python" | "java", "force": false}`. Identical prompts are served from history by default; the UI's **Regenerate** button sends `"force": true` to call the LLM again.
+
 ---
 
 ## 🧪 Testing & Code Quality

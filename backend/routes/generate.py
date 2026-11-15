@@ -44,16 +44,21 @@ def generate(
     db: Session = Depends(get_db),
     llm: BaseLLMProvider = Depends(get_llm),
 ) -> CodeResponse:
-    """Generate code for a prompt, reusing a previous identical result."""
-    existing = history_repo.find_existing(
-        db, current_user.id, payload.text, payload.language
-    )
-    if existing:
-        return CodeResponse(
-            generated_code=existing.generated_code,
-            explanation=existing.explanation or "",
-            language=payload.language,
+    """Generate code for a prompt, reusing a previous identical result.
+
+    ``force`` lets the Regenerate button bypass the cache while keeping the
+    endpoint backward compatible for existing clients.
+    """
+    if not payload.force:
+        existing = history_repo.find_existing(
+            db, current_user.id, payload.text, payload.language
         )
+        if existing:
+            return CodeResponse(
+                generated_code=existing.generated_code,
+                explanation=existing.explanation or "",
+                language=payload.language,
+            )
 
     try:
         code = llm.generate_code(payload.text, payload.language)

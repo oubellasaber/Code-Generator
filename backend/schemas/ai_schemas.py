@@ -8,6 +8,10 @@ _settings = get_settings()
 class InputText(BaseModel):
     text: str = Field(min_length=1, max_length=_settings.max_prompt_chars)
     language: str = Field(default="python", min_length=1, max_length=20)
+    force: bool = Field(
+        default=False,
+        description="Bypass the cached result and call the provider again.",
+    )
 
 
 class CodeResponse(BaseModel):
