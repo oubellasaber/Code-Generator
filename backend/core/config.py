@@ -79,8 +79,8 @@ class Settings(BaseSettings):
     # ---------------------------------------------------------------
     llm_provider: str = "nvidia"
     nvidia_api_key: str = ""
-    nvidia_model: str = "google/gemma-4-31b-it"
-    nvidia_fallback_models: str = "google/gemma-4-31b-it"
+    nvidia_model: str = "poolside/laguna-xs-2.1"
+    nvidia_fallback_models: str = "poolside/laguna-xs-2.1"
     nvidia_timeout_seconds: float = Field(default=25.0, gt=0, le=120)
 
     # ---------------------------------------------------------------

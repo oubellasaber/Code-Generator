@@ -140,7 +140,7 @@ class NvidiaProvider(BaseLLMProvider):
                         or choice.get("reasoning_content")
                         or ""
                     )
-                except (KeyError, IndexError, TypeError, ValueError) as exc:
+                except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
                     last_error = RuntimeError(
                         f"Unexpected response from NVIDIA API: {exc}"
                     )

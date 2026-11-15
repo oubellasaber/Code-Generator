@@ -112,7 +112,7 @@ Make sure you have the following installed on your machine:
 
    LLM_PROVIDER=nvidia
    NVIDIA_API_KEY=your_nvidia_api_key_here
-   NVIDIA_MODEL=google/gemma-4-31b-it
+   NVIDIA_MODEL=poolside/laguna-xs-2.1
    ```
 
 4. Create and activate a virtual environment:
@@ -193,8 +193,8 @@ Make sure you have the following installed on your machine:
 | `AUTO_CREATE_TABLES` | `True` | Create missing tables on startup (set `False` when migrations are managed) |
 | `LLM_PROVIDER`| `nvidia` | Active AI provider (`nvidia` \| `ollama`) |
 | `NVIDIA_API_KEY`| `nvapi-...` | Free API key from [NVIDIA Build / NIM](https://build.nvidia.com) |
-| `NVIDIA_MODEL` | `google/gemma-4-31b-it`| Fast, high-accuracy code model |
-| `NVIDIA_FALLBACK_MODELS` | `google/gemma-4-31b-it` | Comma-separated fallback models |
+| `NVIDIA_MODEL` | `poolside/laguna-xs-2.1`| Fast code model enabled for the demo account |
+| `NVIDIA_FALLBACK_MODELS` | `poolside/laguna-xs-2.1` | Comma-separated fallback models (must be enabled for your API key) |
 | `NVIDIA_TIMEOUT_SECONDS` | `25` | Per-request timeout |
 
 ---
@@ -293,7 +293,8 @@ To maintain a clean codebase and avoid merge conflicts, this repository enforces
 
 ### 3. Rate Limit / 429 Error from NVIDIA
 * The backend includes built-in exponential backoff.
-* Ensure you use `google/gemma-4-31b-it` in `.env` (it responds in ~5s without triggering burst limits).
+* Use a model that is enabled for your NVIDIA account. The demo default is `poolside/laguna-xs-2.1`; other catalog models may return `404 Function ... not found for account` or hang if they are not provisioned for your key.
+* If a model feels slow, raise `NVIDIA_TIMEOUT_SECONDS` (default `25`) or add a working model to `NVIDIA_FALLBACK_MODELS`.
 
 ---
 
