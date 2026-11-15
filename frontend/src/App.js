@@ -3,18 +3,74 @@ import axios from "axios";
 import FeedbackSystem from "./feedbackSystem.jsx";
 import "./App.css";
 
-// Lazy PDF loader — only imported when user uploads a PDF
+const API_URL = "http://localhost:8000";
+const MAX_PROMPT_CHARS = 4000;
+const MAX_CODE_CHARS = 20000;
+const SUPPORTED_LANGUAGES = ["python", "java"];
+const LANG_EXT = {
+  python: "py",
+  java: "java",
+  javascript: "js",
+  js: "js",
+  cpp: "cpp",
+  "c++": "cpp",
+  c: "c",
+  csharp: "cs",
+  "c#": "cs",
+};
+const EMPTY_ANALYZE_LOADING = {
+  intent: false,
+  explain: false,
+  feedback: false,
+  tests: false,
+};
+const SILENT_ABORT = "silent";
+const USER_ABORT = "user";
+
+function isCancelError(error) {
+  return (
+    axios.isCancel(error) ||
+    error?.name === "CanceledError" ||
+    error?.name === "AbortError"
+  );
+}
+
+function getErrorMessage(error, fallback) {
+  const detail = error?.response?.data?.detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => item?.msg || item?.message || String(item))
+      .filter(Boolean);
+    return messages.length > 0 ? messages.join("; ") : fallback;
+  }
+  if (typeof detail === "string" && detail.trim()) {
+    return detail;
+  }
+  return fallback;
+}
+
+// Lazy PDF loader — only imported when user uploads a PDF.
+// The worker is served from public/ so parsing does not block the UI thread.
 async function extractTextFromPDF(file) {
-  const { getDocument, GlobalWorkerOptions } = await import("pdfjs-dist");
-  const pdfWorker = await import("pdfjs-dist/build/pdf.worker.entry");
-  GlobalWorkerOptions.workerSrc = pdfWorker.default || pdfWorker;
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = `${process.env.PUBLIC_URL || ""}/pdf.worker.min.js`;
   const arrayBuffer = await file.arrayBuffer();
-  const pdf = await getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
   let text = "";
-  for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i);
-    const content = await page.getTextContent();
-    text += content.items.map((item) => item.str).join(" ") + "\n";
+  try {
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      text += content.items.map((item) => item.str).join(" ") + "\n";
+    }
+  } finally {
+    await pdf.destroy();
+  }
+
+  if (text.length > MAX_PROMPT_CHARS) {
+    throw new Error(
+      `This PDF contains ${text.length.toLocaleString()} characters, but the backend accepts at most ${MAX_PROMPT_CHARS.toLocaleString()}. Please shorten the document or paste the relevant part.`
+    );
   }
   return text;
 }
@@ -32,6 +88,7 @@ function App() {
   // State for Code Generation
   const [inputText, setInputText] = useState("");
   const [language, setLanguage] = useState("python");
+  const [intentLanguage, setIntentLanguage] = useState("fr");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
@@ -43,12 +100,7 @@ function App() {
   const [apiError, setApiError] = useState("");
 
   // Per-section loading state for Analyze tab
-  const [analyzeLoading, setAnalyzeLoading] = useState({
-    intent: false,
-    explain: false,
-    feedback: false,
-    tests: false,
-  });
+  const [analyzeLoading, setAnalyzeLoading] = useState(EMPTY_ANALYZE_LOADING);
 
   // State for Code Analysis
   const [explainLevel, setExplainLevel] = useState("beginner");
@@ -62,40 +114,49 @@ function App() {
   const [activeTab, setActiveTab] = useState("generate"); // "generate", "analyze", "intent", "validation"
   const [showMission2, setShowMission2] = useState(false);
 
-  // Ref to track if analyze was triggered (for progressive results)
-  const analyzeStarted = useRef(false);
-
-  const API_URL = "http://localhost:8000";
-
-  // Language → file extension map for download (Python and Java supported)
-  const LANG_EXT = { python: "py", java: "java" };
-
-  // Abort controller ref to stop ongoing generation requests
+  // Abort controller shared by generation and analysis requests
   const abortControllerRef = useRef(null);
 
-  // Load prompts on mount if logged in
-  useEffect(() => {
-    if (token) {
-      axios.get(`${API_URL}/prompts`)
-        .then(res => setPrompts(res.data))
-        .catch(err => console.error(err));
-      
-      // Load user info
-      loadUserInfo();
-    }
-  }, [token]);
+  const resetResults = useCallback(() => {
+    setResult(null);
+    setIntentResult(null);
+    setFeedbackResult(null);
+    setTestsResult(null);
+    setExplanationResult(null);
+    setSectionErrors({});
+    setAnalyzeLoading(EMPTY_ANALYZE_LOADING);
+    setApiError("");
+  }, []);
 
-  // Load user info
-  const loadUserInfo = async () => {
+  const abortActiveRequest = useCallback((silent = true) => {
+    const controller = abortControllerRef.current;
+    abortControllerRef.current = null;
+    if (controller) {
+      controller.abort(silent ? SILENT_ABORT : USER_ABORT);
+    }
+    setLoading(false);
+    setAnalyzeLoading(EMPTY_ANALYZE_LOADING);
+  }, []);
+
+  const loadUserInfo = useCallback(async () => {
     try {
       const response = await axios.get(`${API_URL}/users/me`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
       });
       setUser(response.data);
     } catch (err) {
       console.error("Failed to load user info:", err);
     }
-  };
+  }, [token]);
+
+  // Load prompts and user info on login
+  useEffect(() => {
+    if (!token) return;
+    axios.get(`${API_URL}/prompts`)
+      .then((res) => setPrompts(res.data))
+      .catch((err) => console.error(err));
+    loadUserInfo();
+  }, [token, loadUserInfo]);
 
   // Load history
   const loadHistory = async () => {
@@ -107,7 +168,7 @@ function App() {
       setShowHistory(true);
     } catch (err) {
       console.error("Failed to load history:", err);
-      setApiError("Failed to load history. Please try again.");
+      setApiError(getErrorMessage(err, "Failed to load history. Please try again."));
     }
   };
 
@@ -121,23 +182,30 @@ function App() {
       return;
     }
     
-    if (password.length < 6) {
-      setAuthError("Password must be at least 6 characters");
+    if (!/^[A-Za-z0-9_.-]{3,50}$/.test(username.trim())) {
+      setAuthError(
+        "Username must be 3-50 characters and use only letters, digits, dots, dashes or underscores."
+      );
+      return;
+    }
+
+    if (password.length < 8) {
+      setAuthError("Password must be at least 8 characters");
       return;
     }
 
     setLoading(true);
     try {
-      const response = await axios.post(`${API_URL}/register`, {
-        username,
-        email,
+      await axios.post(`${API_URL}/register`, {
+        username: username.trim(),
+        email: email.trim(),
         password
       });
       
       // Auto login after registration
       await handleLoginSubmit(e);
     } catch (error) {
-      setAuthError(error.response?.data?.detail || "Registration failed");
+      setAuthError(getErrorMessage(error, "Registration failed"));
     } finally {
       setLoading(false);
     }
@@ -164,25 +232,38 @@ function App() {
       localStorage.setItem("token", access_token);
       setAuthError("");
     } catch (error) {
-      setAuthError(error.response?.data?.detail || "Login failed");
+      setAuthError(getErrorMessage(error, "Login failed"));
     } finally {
       setLoading(false);
     }
   };
 
   const handleLogout = () => {
+    abortActiveRequest(true);
     setToken("");
     localStorage.removeItem("token");
     setUser(null);
-    setResult(null);
+    setInputText("");
     setHistory([]);
+    setShowHistory(false);
+    setShowMission2(false);
+    setLanguage("python");
+    setIntentLanguage("fr");
     setActiveTab("generate");
+    resetResults();
   };
 
-  // Generate code
-  const generateCode = async () => {
-    if (!inputText.trim()) {
+  // Generate code. Pass force=true to bypass the backend cache.
+  const generateCode = async (force = false) => {
+    const prompt = inputText.trim();
+    if (!prompt) {
       setApiError("Please describe what you want to generate.");
+      return;
+    }
+    if (prompt.length > MAX_PROMPT_CHARS) {
+      setApiError(
+        `Your request is ${prompt.length.toLocaleString()} characters. The backend accepts at most ${MAX_PROMPT_CHARS.toLocaleString()}.`
+      );
       return;
     }
 
@@ -190,14 +271,14 @@ function App() {
     setResult(null);
     setApiError("");
 
-    // Setup AbortController for cancel/stop support
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     try {
       const response = await axios.post(`${API_URL}/generate`, {
         text: inputText,
-        language: language
+        language: language,
+        force,
       }, {
         headers: { Authorization: `Bearer ${token}` },
         signal: controller.signal
@@ -206,31 +287,40 @@ function App() {
       setResult(response.data);
       // Do NOT auto-reload history — let user open it manually
     } catch (error) {
-      if (axios.isCancel(error) || error.name === "CanceledError" || error.name === "AbortError") {
-        setApiError("Génération arrêtée.");
+      if (isCancelError(error)) {
+        if (controller.signal.reason !== SILENT_ABORT) {
+          setApiError("Generation stopped.");
+        }
       } else {
         console.error("Error:", error);
-        setApiError(error.response?.data?.detail || "Error generating code. Please try again.");
+        setApiError(getErrorMessage(error, "Error generating code. Please try again."));
       }
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       setLoading(false);
-      abortControllerRef.current = null;
     }
   };
 
-  // Stop code generation
-  const stopGeneration = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
-    setLoading(false);
+  const handleRegenerate = () => generateCode(true);
+
+  const stopActiveRequest = () => {
+    if (!abortControllerRef.current) return;
+    abortActiveRequest(false);
   };
 
   // Analyze text intent (from first code)
   const handleTextAnalyze = async () => {
-    if (!inputText.trim()) {
+    const text = inputText.trim();
+    if (!text) {
       setApiError("Please enter text to analyze.");
+      return;
+    }
+    if (text.length > MAX_PROMPT_CHARS) {
+      setApiError(
+        `Your text is ${text.length.toLocaleString()} characters. The backend accepts at most ${MAX_PROMPT_CHARS.toLocaleString()}.`
+      );
       return;
     }
 
@@ -238,28 +328,48 @@ function App() {
     setIntentResult(null);
     setApiError("");
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
       const response = await axios.post(`${API_URL}/analyze`, {
         text: inputText,
-        language: "fr",
+        language: intentLanguage,
       }, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
       });
       
       setIntentResult(response.data);
       
     } catch (error) {
-      console.error("Erreur analyse:", error);
-      setApiError("Error analyzing text");
+      if (isCancelError(error)) {
+        if (controller.signal.reason !== SILENT_ABORT) {
+          setApiError("Analysis stopped.");
+        }
+      } else {
+        console.error("Analysis error:", error);
+        setApiError(getErrorMessage(error, "Error analyzing text."));
+      }
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       setLoading(false);
     }
   };
 
   // Analyze code (comprehensive analysis from second code)
   const handleCodeAnalyze = async () => {
-    if (!inputText.trim()) {
+    const code = inputText.trim();
+    if (!code) {
       setApiError("Please paste code to analyze.");
+      return;
+    }
+    if (code.length > MAX_CODE_CHARS) {
+      setApiError(
+        `Your code is ${code.length.toLocaleString()} characters. The backend accepts at most ${MAX_CODE_CHARS.toLocaleString()}.`
+      );
       return;
     }
 
@@ -272,51 +382,64 @@ function App() {
     setTestsResult(null);
     setExplanationResult(null);
 
-    const authHeaders = { headers: { Authorization: `Bearer ${token}` } };
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const authHeaders = {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    };
 
-    // Execute sequentially to avoid API burst rate-limits and show progressive results
-    setAnalyzeLoading((p) => ({ ...p, intent: true }));
-    try {
-      const intentRes = await axios.post(`${API_URL}/analyze`, { text: inputText }, authHeaders);
-      setIntentResult(intentRes.data);
-    } catch (e) {
-      console.warn("Intent analysis error:", e);
-      setSectionErrors((p) => ({ ...p, intent: "Intent analysis unavailable — API error." }));
-    } finally {
-      setAnalyzeLoading((p) => ({ ...p, intent: false }));
-    }
+    const runSection = async (key, request, onSuccess, fallbackMessage) => {
+      if (controller.signal.aborted) return;
+      setAnalyzeLoading((p) => ({ ...p, [key]: true }));
+      try {
+        const response = await request();
+        onSuccess(response.data);
+      } catch (error) {
+        if (isCancelError(error)) {
+          if (controller.signal.reason !== SILENT_ABORT) {
+            setSectionErrors((p) => ({ ...p, [key]: "Request stopped." }));
+          }
+        } else {
+          console.warn(`${key} analysis error:`, error);
+          setSectionErrors((p) => ({
+            ...p,
+            [key]: getErrorMessage(error, fallbackMessage),
+          }));
+        }
+      } finally {
+        setAnalyzeLoading((p) => ({ ...p, [key]: false }));
+      }
+    };
 
-    setAnalyzeLoading((p) => ({ ...p, explain: true }));
-    try {
-      const explainRes = await axios.post(`${API_URL}/code/explain`, { code: inputText, level: explainLevel }, authHeaders);
-      setExplanationResult(explainRes.data);
-    } catch (e) {
-      console.warn("Explanation error:", e);
-      setSectionErrors((p) => ({ ...p, explain: "Explanation unavailable — API error." }));
-    } finally {
-      setAnalyzeLoading((p) => ({ ...p, explain: false }));
-    }
+    // Execute sequentially to avoid API burst rate-limits and show progressive results.
+    await runSection(
+      "intent",
+      () => axios.post(`${API_URL}/analyze`, { text: inputText }, authHeaders),
+      setIntentResult,
+      "Intent analysis unavailable."
+    );
+    await runSection(
+      "explain",
+      () => axios.post(`${API_URL}/code/explain`, { code: inputText, level: explainLevel }, authHeaders),
+      setExplanationResult,
+      "Explanation unavailable."
+    );
+    await runSection(
+      "feedback",
+      () => axios.post(`${API_URL}/code/feedback`, { code: inputText }, authHeaders),
+      setFeedbackResult,
+      "Feedback unavailable."
+    );
+    await runSection(
+      "tests",
+      () => axios.post(`${API_URL}/code/tests`, { code: inputText }, authHeaders),
+      setTestsResult,
+      "Test generation unavailable."
+    );
 
-    setAnalyzeLoading((p) => ({ ...p, feedback: true }));
-    try {
-      const feedbackRes = await axios.post(`${API_URL}/code/feedback`, { code: inputText }, authHeaders);
-      setFeedbackResult(feedbackRes.data);
-    } catch (e) {
-      console.warn("Feedback error:", e);
-      setSectionErrors((p) => ({ ...p, feedback: "Feedback unavailable — API error." }));
-    } finally {
-      setAnalyzeLoading((p) => ({ ...p, feedback: false }));
-    }
-
-    setAnalyzeLoading((p) => ({ ...p, tests: true }));
-    try {
-      const testsRes = await axios.post(`${API_URL}/code/tests`, { code: inputText }, authHeaders);
-      setTestsResult(testsRes.data);
-    } catch (e) {
-      console.warn("Tests error:", e);
-      setSectionErrors((p) => ({ ...p, tests: "Test generation unavailable — API error." }));
-    } finally {
-      setAnalyzeLoading((p) => ({ ...p, tests: false }));
+    if (abortControllerRef.current === controller) {
+      abortControllerRef.current = null;
     }
   };
 
@@ -336,7 +459,7 @@ function App() {
       setInputText(text);
     } catch (err) {
       console.error("PDF extraction error:", err);
-      setApiError("Failed to read PDF. Please try another file.");
+      setApiError(err.message || "Failed to read PDF. Please try another file.");
     } finally {
       setPdfLoading(false);
       // Reset input so same file can be re-uploaded
@@ -365,19 +488,24 @@ function App() {
     a.href = url;
     a.download = `generated_code.${ext}`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, [result]);
 
   // Load from history
   const loadFromHistory = (item) => {
+    const historyLanguage = (item.language || "").toLowerCase();
     setResult({
       generated_code: item.generated_code,
       explanation: item.explanation,
-      language: item.language
+      language: historyLanguage
     });
-    setLanguage(item.language);
+    setLanguage(
+      SUPPORTED_LANGUAGES.includes(historyLanguage) ? historyLanguage : "python"
+    );
     setInputText(item.query);
     setShowHistory(false);
+    setActiveTab("generate");
+    setShowMission2(false);
   };
 
   // Quick prompt
@@ -390,29 +518,25 @@ function App() {
     }
   };
 
-  // Clear all results
-  const clearResults = () => {
-    stopGeneration();
-    setResult(null);
-    setIntentResult(null);
-    setFeedbackResult(null);
-    setTestsResult(null);
-    setExplanationResult(null);
+  // Clear all results and the input (Clear button)
+  const clearAll = () => {
+    abortActiveRequest(true);
+    resetResults();
     setInputText("");
-    setApiError("");
-    setSectionErrors({});
-    setAnalyzeLoading({ intent: false, explain: false, feedback: false, tests: false });
   };
 
-  // Handle tab change
+  // Handle tab change: stop in-flight work but keep the user's input.
   const handleTabChange = (tab) => {
+    abortActiveRequest(true);
+    resetResults();
     setActiveTab(tab);
-    if (tab === "validation") {
-      setShowMission2(true);
-    } else {
-      setShowMission2(false);
+    setShowMission2(tab === "validation");
+    if (tab === "generate" && !SUPPORTED_LANGUAGES.includes(language)) {
+      setLanguage("python");
     }
-    clearResults();
+    if (tab === "intent" && !["fr", "en"].includes(intentLanguage)) {
+      setIntentLanguage("fr");
+    }
   };
 
   // Helper: is any analyze section still loading?
@@ -523,7 +647,7 @@ function App() {
             <button onClick={handleLogout} className="logout-btn">Logout</button>
           </div>
         </header>
-        <FeedbackSystem />
+        <FeedbackSystem token={token} />
       </div>
     );
   }
@@ -617,8 +741,8 @@ function App() {
               <label htmlFor="intent-lang">Language:</label>
               <select
                 id="intent-lang"
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
+                value={intentLanguage}
+                onChange={(e) => setIntentLanguage(e.target.value)}
               >
                 <option value="fr">French</option>
                 <option value="en">English</option>
@@ -649,7 +773,7 @@ function App() {
               <>
                 <button
                   className="generate-btn"
-                  onClick={generateCode}
+                  onClick={() => generateCode(false)}
                   disabled={loading || !inputText.trim()}
                   aria-busy={loading}
                 >
@@ -658,7 +782,7 @@ function App() {
                 {result && (
                   <button
                     className="regenerate-btn"
-                    onClick={generateCode}
+                    onClick={handleRegenerate}
                     disabled={loading}
                   >
                     🔄 Regenerate
@@ -689,17 +813,18 @@ function App() {
               </button>
             )}
 
-            {loading && (
+            {(((activeTab === "generate" || activeTab === "intent") && loading) ||
+              (activeTab === "analyze" && isAnalyzing)) && (
               <button
                 className="stop-btn"
-                onClick={stopGeneration}
-                aria-label="Arrêter la génération"
+                onClick={stopActiveRequest}
+                aria-label="Stop the current request"
               >
                 ⏹ Stop
               </button>
             )}
 
-            <button className="clear-btn" onClick={clearResults}>
+            <button className="clear-btn" onClick={clearAll}>
               🗑️ Clear
             </button>
           </div>

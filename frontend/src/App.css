@@ -719,9 +719,9 @@ input:focus {
   color: #fecaca;
   padding: 12px 16px;
   border-radius: 12px;
-  border-left: 4px solid rgba(248, 113, 113, 0.8);
   margin: 0;
   border: 1px solid rgba(248, 113, 113, 0.3);
+  border-left: 4px solid rgba(248, 113, 113, 0.8);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1915,5 +1915,103 @@ textarea.fs-input {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* Validation language picker and annotation list */
+.fs-language {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  color: #c7d2fe;
+  font-weight: 600;
+}
+
+.fs-language select {
+  background: rgba(15, 23, 42, 0.85);
+  color: #f1f5f9;
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.fs-annotations {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(167, 139, 250, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fs-annotationsTitle {
+  margin: 0 0 4px;
+  color: #e2e8f0;
+  font-size: 1rem;
+}
+
+.fs-annotation {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border-left: 3px solid rgba(148, 163, 184, 0.5);
+  background: rgba(30, 41, 59, 0.55);
+  color: #e2e8f0;
+  font-size: 0.9rem;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.fs-annotation.is-active {
+  background: rgba(99, 102, 241, 0.18);
+  border-left-color: #818cf8;
+}
+
+.fs-annotation.severity-critical,
+.fs-annotation.severity-high {
+  border-left-color: #ef4444;
+}
+
+.fs-annotation.severity-medium {
+  border-left-color: #f59e0b;
+}
+
+.fs-annotation.severity-low,
+.fs-annotation.severity-info {
+  border-left-color: #38bdf8;
+}
+
+.fs-annotation-line {
+  min-width: 72px;
+  color: #94a3b8;
+  font-family: "Fira Code", "Courier New", monospace;
+  font-size: 0.8rem;
+}
+
+.fs-annotation-message {
+  flex: 1;
+  line-height: 1.4;
+}
+
+.lineNumRow.active {
+  background: rgba(129, 140, 248, 0.14);
+  border-radius: 4px;
+}
+
+.lineNumRow {
+  padding-left: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stop-btn,
+  .pulseDot,
+  .skeleton-header,
+  .skeleton-block,
+  .fs-status-banner {
+    animation: none !important;
   }
 }
