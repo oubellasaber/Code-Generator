@@ -26,6 +26,7 @@ const FeedbackSystem = () => {
   const [showFeedbackForm, setShowFeedbackForm] = useState(false);
   const [appliedFixes, setAppliedFixes] = useState([]);
   const [highlightedLine, setHighlightedLine] = useState(null);
+  const [statusMessage, setStatusMessage] = useState(null); // { type: 'error' | 'success', text: string }
 
   useEffect(() => {
     const exampleCode = `def calculate_fibonacci(n):
@@ -56,6 +57,7 @@ main()`;
   const validateCode = async () => {
     setIsValidating(true);
     setAnnotations([]);
+    setStatusMessage(null);
 
     try {
       const response = await fetch(VALIDATE_URL, {
@@ -79,7 +81,7 @@ main()`;
       });
     } catch (err) {
       console.error(err);
-      alert("Erreur de validation backend");
+      setStatusMessage({ type: "error", text: "Erreur de validation backend. Vérifiez que le serveur est démarré." });
     }
 
     setIsValidating(false);
@@ -87,6 +89,7 @@ main()`;
 
   const autoCorrect = async () => {
     setIsCorrecting(true);
+    setStatusMessage(null);
 
     try {
       const response = await fetch(CORRECTION_URL, {
@@ -109,7 +112,7 @@ main()`;
       ]);
     } catch (err) {
       console.error(err);
-      alert("Erreur de correction backend");
+      setStatusMessage({ type: "error", text: "Erreur de correction backend. Vérifiez le service de correction." });
     }
 
     setIsCorrecting(false);
@@ -124,6 +127,7 @@ main()`;
   };
 
   const submitFeedback = async () => {
+    setStatusMessage(null);
     try {
       const response = await fetch(SUBMIT_FEEDBACK_URL, {
         method: "POST",
@@ -141,13 +145,13 @@ main()`;
         throw new Error(`HTTP ${response.status}: ${t}`);
       }
 
-      alert("✅ Feedback enregistré !");
+      setStatusMessage({ type: "success", text: "✅ Feedback enregistré avec succès !" });
       setShowFeedbackForm(false);
       setFeedbackComment("");
-      setRating(0);
+      setRating(5);
     } catch (err) {
       console.error(err);
-      alert("Erreur envoi feedback");
+      setStatusMessage({ type: "error", text: "Erreur lors de l'envoi du feedback au backend." });
     }
   };
 
@@ -186,6 +190,22 @@ main()`;
             Validation automatique, corrections et système d&apos;annotations
           </p>
         </div>
+
+        {statusMessage && (
+          <div
+            className={`fs-status-banner ${statusMessage.type === "success" ? "fs-status-success" : "fs-status-error"}`}
+            role="alert"
+          >
+            <span>{statusMessage.text}</span>
+            <button
+              className="fs-status-dismiss"
+              onClick={() => setStatusMessage(null)}
+              aria-label="Fermer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         <div className="fs-grid">
           <div className="fs-left">
