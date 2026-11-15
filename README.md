@@ -245,7 +245,7 @@ ruff check .
 
 The suite covers authentication, JWT handling, rate limiting, input validation, intent fallback, static code analysis, generation caching and database persistence (including a simulated restart). CI runs both commands on Python 3.10, 3.11 and 3.12 via [`.github/workflows/backend-ci.yml`](.github/workflows/backend-ci.yml).
 
-See [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) for the before/after engineering report and [`docs/DEMO.md`](docs/DEMO.md) for the live presentation script.
+See [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) for the before/after backend report, [`docs/FRONTEND_FIXES.md`](docs/FRONTEND_FIXES.md) for the frontend review fixes and [`docs/DEMO.md`](docs/DEMO.md) for the live presentation script.
 
 ---
 
@@ -311,6 +311,6 @@ The backend was hardened for the second-year presentation. Highlights:
 | **Analyzer** | `/analyze` uses the LLM classifier with a deterministic keyword fallback; replacement quality score is now explainable static analysis instead of embedding-variance |
 | **Architecture** | `main.py` reduced to an app factory; endpoints split by domain; repository layer isolates SQL |
 | **Reliability** | Retry/backoff and model fallback for NVIDIA, generic 500 responses with request IDs, `/health` probe |
-| **Quality gates** | 38 pytest tests, ruff lint clean, GitHub Actions matrix (Python 3.10–3.12) |
+| **Quality gates** | 39 pytest tests, ruff lint clean, GitHub Actions matrix (Python 3.10–3.12) |
 
-Full report: [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) · Demo script: [`docs/DEMO.md`](docs/DEMO.md)
+Full report: [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) · Frontend fixes: [`docs/FRONTEND_FIXES.md`](docs/FRONTEND_FIXES.md) · Demo script: [`docs/DEMO.md`](docs/DEMO.md)

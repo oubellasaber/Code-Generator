@@ -8,13 +8,17 @@ the existing frontend and API contracts unchanged.
 - **Scope**: backend only (`backend/`), no frontend changes
 - **Runtime**: FastAPI + SQLAlchemy + MySQL, NVIDIA NIM as the LLM provider
 
+> The reviewed frontend work and the fixes it needed are documented in
+> [`docs/FRONTEND_FIXES.md`](FRONTEND_FIXES.md). Both sides are verified together
+> on `feature/frontend-fixes`.
+
 ---
 
 ## 1. Before vs. After
 
 | Area | Before | After | How it is verified |
 | :--- | :--- | :--- | :--- |
-| Automated tests | 0 | **38 tests** | `pytest` → `38 passed in ~7s` |
+| Automated tests | 0 | **39 tests** | `pytest` → `39 passed in ~11s` |
 | Linting | none | **ruff clean** (E, F, W, I, B, UP) | `ruff check .` → `All checks passed!` |
 | CI | none | GitHub Actions matrix **3.10 / 3.11 / 3.12** | `.github/workflows/backend-ci.yml` |
 | `main.py` | 296-line monolith | **142 lines**, endpoints split by domain | `wc -l` equivalent |
@@ -217,6 +221,7 @@ CI workflow: `.github/workflows/backend-ci.yml` installs
 | `POST /generate` → `generated_code`, `explanation`, `language`, `success` | unchanged; `explanation` is now an honest empty string instead of a fake preview |
 | Feedback endpoints callable without a token | unchanged by default (`REQUIRE_AUTH_FOR_TOOLS=False`) |
 | Frontend routes | no changes required |
+| `POST /generate` input | `force` is a new optional field (default `false`); existing payloads behave exactly as before |
 
 ---
 
@@ -229,5 +234,6 @@ CI workflow: `.github/workflows/backend-ci.yml` installs
 - Feedback endpoints are intentionally anonymous by default for the current
   frontend; enable `REQUIRE_AUTH_FOR_TOOLS=True` once the UI sends the JWT.
 - The local CodeBERT mode is kept as an optional experiment, not a quality gate.
-- A frontend follow-up could surface `annotations[]` and send the JWT to the
-  feedback endpoints.
+- The frontend follow-up is complete: `annotations[]` are rendered, the JWT is
+  sent to the feedback endpoints, and Java is selectable for validation. See
+  [`docs/FRONTEND_FIXES.md`](FRONTEND_FIXES.md).
