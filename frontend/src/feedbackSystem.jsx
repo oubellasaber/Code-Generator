@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   CheckCircle,
   XCircle,
@@ -6,12 +6,11 @@ import {
   Info,
   Zap,
   Eye,
-  Edit3,
   MessageSquare,
   FileCheck,
   Code,
 } from "lucide-react";
-import { VSCodeBlock, tokenizeCodeLine } from "./VSCodeBlock.jsx";
+import { VSCodeBlock, LiveCodeEditor } from "./VSCodeBlock.jsx";
 import "./App.css";
 
 async function readError(response) {
@@ -33,8 +32,14 @@ async function readError(response) {
 
 const FeedbackSystem = ({ token = "" }) => {
   const [code, setCode] = useState("");
-  const [isEditing, setIsEditing] = useState(false);
   const [annotations, setAnnotations] = useState([]);
+  const lineNumsRef = useRef(null);
+
+  const syncLineNumsScroll = (e) => {
+    if (lineNumsRef.current) {
+      lineNumsRef.current.scrollTop = e.target.scrollTop;
+    }
+  };
   const [validationResults, setValidationResults] = useState(null);
   const [isValidating, setIsValidating] = useState(false);
   const [isCorrecting, setIsCorrecting] = useState(false);
@@ -225,24 +230,44 @@ main()`;
           <p className="fs-subtitle">
             Validation automatique, corrections et système d&apos;annotations
           </p>
-          <div className="fs-language">
-            <label htmlFor="validation-language">Langage :</label>
-            <select
-              id="validation-language"
-              value={validationLanguage}
-              onChange={(e) => {
-                setValidationLanguage(e.target.value);
-                setAnnotations([]);
-                setValidationResults(null);
-                setCorrectedCode("");
-                setAppliedFixes([]);
-                setCodeId("");
-                setStatusMessage(null);
-              }}
-            >
-              <option value="python">Python</option>
-              <option value="java">Java</option>
-            </select>
+          <div className="fs-language-bar">
+            <span className="fs-lang-label">Langage :</span>
+            <div className="lang-switcher">
+              <button
+                type="button"
+                className={`lang-pill ${validationLanguage === "python" ? "active" : ""}`}
+                onClick={() => {
+                  if (validationLanguage !== "python") {
+                    setValidationLanguage("python");
+                    setAnnotations([]);
+                    setValidationResults(null);
+                    setCorrectedCode("");
+                    setAppliedFixes([]);
+                    setCodeId("");
+                    setStatusMessage(null);
+                  }
+                }}
+              >
+                Python
+              </button>
+              <button
+                type="button"
+                className={`lang-pill ${validationLanguage === "java" ? "active" : ""}`}
+                onClick={() => {
+                  if (validationLanguage !== "java") {
+                    setValidationLanguage("java");
+                    setAnnotations([]);
+                    setValidationResults(null);
+                    setCorrectedCode("");
+                    setAppliedFixes([]);
+                    setCodeId("");
+                    setStatusMessage(null);
+                  }
+                }}
+              >
+                Java
+              </button>
+            </div>
           </div>
         </div>
 
@@ -272,27 +297,7 @@ main()`;
 
                 <div className="fs-actions">
                   <button
-                    type="button"
-                    onClick={() => setIsEditing(!isEditing)}
-                    className="btn btn-secondary"
-                    title={isEditing ? "Afficher la coloration syntaxique VS Code" : "Modifier le code source"}
-                  >
-                    {isEditing ? (
-                      <>
-                        <Eye size={16} /> Coloration VS Code
-                      </>
-                    ) : (
-                      <>
-                        <Edit3 size={16} /> Modifier
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      setIsEditing(false);
-                      validateCode();
-                    }}
+                    onClick={validateCode}
                     disabled={isValidating || !code.trim()}
                     className="btn btn-blue"
                   >
@@ -308,10 +313,7 @@ main()`;
                   </button>
 
                   <button
-                    onClick={() => {
-                      setIsEditing(false);
-                      autoCorrect();
-                    }}
+                    onClick={autoCorrect}
                     disabled={isCorrecting || !annotations.length}
                     className="btn btn-purple"
                   >
@@ -330,7 +332,7 @@ main()`;
 
               <div className="codeBox">
                 <div className="codeBoxInner">
-                  <div className="lineNums">
+                  <div className="lineNums" ref={lineNumsRef}>
                     {code.split("\n").map((_, idx) => {
                       const lineAnns = getLineAnnotations(idx + 1);
                       const hasAnn = lineAnns.length > 0;
@@ -350,43 +352,12 @@ main()`;
                     })}
                   </div>
 
-                  {!isEditing ? (
-                    <div
-                      className="codeAreaHighlight"
-                      onClick={() => setIsEditing(true)}
-                      title="Cliquez pour modifier le code"
-                    >
-                      {code.split("\n").map((line, idx) => {
-                        const parts = tokenizeCodeLine(line);
-                        const isHl = highlightedLine === idx + 1;
-                        return (
-                          <div
-                            key={idx}
-                            className={`codeHighlightLine ${isHl ? "highlighted" : ""}`}
-                          >
-                            {parts.length === 0 ? (
-                              "\u00A0"
-                            ) : (
-                              parts.map((p, pIdx) => (
-                                <span key={pIdx} className={`tok-${p.type}`}>
-                                  {p.text}
-                                </span>
-                              ))
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <textarea
-                      value={code}
-                      onChange={(e) => setCode(e.target.value)}
-                      onBlur={() => setIsEditing(false)}
-                      className="codeArea"
-                      autoFocus
-                      spellCheck={false}
-                    />
-                  )}
+                  <LiveCodeEditor
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    onScroll={syncLineNumsScroll}
+                    highlightedLine={highlightedLine}
+                  />
                 </div>
               </div>
 

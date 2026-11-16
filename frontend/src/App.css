@@ -419,6 +419,19 @@ button, input, select, textarea {
   font-family: var(--font-mono);
 }
 
+.editor-live-wrapper {
+  background: transparent;
+  min-height: 100% !important;
+  flex: 1;
+}
+
+.editor-live-wrapper .live-editor-highlight,
+.editor-live-wrapper .live-editor-textarea {
+  padding: 16px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
 /* Editor Footer & Actions */
 .editor-footer {
   padding: 12px 16px;
@@ -802,6 +815,83 @@ button, input, select, textarea {
 
 .tok-constant {
   color: #569cd6; /* True, False, null, self */
+}
+
+/* ===== LIVE SYNTAX-HIGHLIGHTED CODE EDITOR ===== */
+.live-code-editor {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  background: #1e1e1e;
+  overflow: hidden;
+}
+
+.live-editor-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  padding: 12px 16px;
+  margin: 0;
+  box-sizing: border-box;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 22px;
+  overflow: hidden;
+  white-space: pre;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.live-editor-line {
+  min-height: 22px;
+  line-height: 22px;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.live-editor-line.highlighted {
+  background-color: rgba(245, 158, 11, 0.18);
+  border-left: 2px solid #f59e0b;
+  padding-left: 4px;
+}
+
+.live-editor-textarea {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  padding: 12px 16px;
+  margin: 0;
+  box-sizing: border-box;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 22px;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  caret-color: #ffffff;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  white-space: pre;
+  overflow: auto;
+  z-index: 2;
+  tab-size: 4;
+}
+
+.live-editor-textarea::selection {
+  background: rgba(99, 102, 241, 0.45);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.live-editor-textarea::placeholder {
+  color: #64748b;
+  -webkit-text-fill-color: #64748b;
 }
 
 /* Explanation Walkthrough */
@@ -1347,6 +1437,19 @@ button, input, select, textarea {
   font-size: 13.5px;
 }
 
+.fs-language-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.fs-lang-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
 .fs-status-banner {
   display: flex;
   align-items: center;
@@ -1464,7 +1567,9 @@ button, input, select, textarea {
 
 .codeBoxInner {
   display: flex;
-  min-height: 280px;
+  height: 320px;
+  max-height: 360px;
+  overflow: hidden;
 }
 
 .lineNums {
@@ -1478,6 +1583,8 @@ button, input, select, textarea {
   color: #858585;
   text-align: right;
   opacity: 0.7;
+  overflow: hidden;
+  flex-shrink: 0;
 }
 
 .lineNumRow {

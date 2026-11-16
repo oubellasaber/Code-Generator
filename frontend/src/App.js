@@ -32,7 +32,7 @@ import {
   Clock
 } from "lucide-react";
 import FeedbackSystem from "./feedbackSystem.jsx";
-import { VSCodeBlock, MarkdownCodeRenderer } from "./VSCodeBlock.jsx";
+import { VSCodeBlock, MarkdownCodeRenderer, LiveCodeEditor } from "./VSCodeBlock.jsx";
 import "./App.css";
 
 // Lazy PDF loader — dynamically imported only when user uploads a PDF
@@ -793,19 +793,26 @@ function App() {
 
           {/* Textarea Area */}
           <div className="editor-container">
-            <textarea
-              className="code-editor-textarea"
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              placeholder={
-                activeTab === "generate"
-                  ? `// Describe what ${LANG_NAMES[language]} code you want to build...\n// E.g.: "Create a function to find the shortest path in a weighted graph using Dijkstra's algorithm"`
-                  : activeTab === "analyze"
-                    ? `// Paste your code here to analyze intent, get explanations, code review & unit tests...`
+            {activeTab === "analyze" ? (
+              <LiveCodeEditor
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                placeholder="// Paste your code here to analyze intent, get explanations, code review & unit tests..."
+                className="editor-live-wrapper"
+              />
+            ) : (
+              <textarea
+                className="code-editor-textarea"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                placeholder={
+                  activeTab === "generate"
+                    ? `// Describe what ${LANG_NAMES[language]} code you want to build...\n// E.g.: "Create a function to find the shortest path in a weighted graph using Dijkstra's algorithm"`
                     : `Écris ton texte ici pour analyser l'intention sémantique...`
-              }
-              spellCheck={false}
-            />
+                }
+                spellCheck={false}
+              />
+            )}
           </div>
 
           {/* Action Bar */}
