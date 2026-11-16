@@ -147,3 +147,24 @@ dev server on `:3000` using the demo account.
   `services/validation.py`), not a full `javac` parse, so a missing semicolon is
   not reported. Python uses the real AST.
 - The rate limiter remains in-process; see `docs/IMPROVEMENTS.md` §9.
+
+---
+
+## 7. Merging the frontend redesign
+
+The teammate's redesign (`c61e31e`, "frontend: complete modern UI/UX redesign")
+was merged after the fixes above. It introduces the lucide icon set, a two-pane
+workspace, the `VSCodeBlock` syntax-highlighted viewer and a history drawer.
+
+Because the redesign was built on the pre-fix frontend, every fix was re-applied
+on top of it rather than resolved hunk by hunk:
+
+- all request, state, cancellation and validation logic from §2–§4;
+- the PDF worker, size cap and download changes;
+- the validation language selector, JWT headers, annotation list and `code_id`;
+- the annotation styles appended to the redesign's stylesheet, plus a
+  `prefers-reduced-motion` block covering its animations.
+
+The merged tree builds with **zero ESLint warnings** and the live checks from §5
+were re-run successfully (cache hit in ~9 ms, forced regeneration, Java
+validation and feedback submission with a JWT).
