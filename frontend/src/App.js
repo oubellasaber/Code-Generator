@@ -1,6 +1,38 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import axios from "axios";
+import {
+  Code2,
+  Sparkles,
+  Terminal,
+  Search,
+  FileText,
+  CheckCircle2,
+  History,
+  LogOut,
+  Copy,
+  Check,
+  Download,
+  RotateCw,
+  Square,
+  Trash2,
+  UploadCloud,
+  FileCode,
+  Zap,
+  BookOpen,
+  ShieldCheck,
+  TestTube2,
+  Target,
+  ArrowRight,
+  User,
+  Lock,
+  Mail,
+  Eye,
+  EyeOff,
+  X,
+  Clock
+} from "lucide-react";
 import FeedbackSystem from "./feedbackSystem.jsx";
+import { VSCodeBlock, MarkdownCodeRenderer } from "./VSCodeBlock.jsx";
 import "./App.css";
 
 const API_URL = "http://localhost:8000";
@@ -49,7 +81,7 @@ function getErrorMessage(error, fallback) {
   return fallback;
 }
 
-// Lazy PDF loader — only imported when user uploads a PDF.
+// Lazy PDF loader — dynamically imported only when user uploads a PDF.
 // The worker is served from public/ so parsing does not block the UI thread.
 async function extractTextFromPDF(file) {
   const pdfjs = await import("pdfjs-dist");
@@ -81,6 +113,7 @@ function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isLogin, setIsLogin] = useState(true);
   const [token, setToken] = useState(localStorage.getItem("token") || "");
   const [user, setUser] = useState(null);
@@ -113,6 +146,9 @@ function App() {
   // State for navigation and tabs
   const [activeTab, setActiveTab] = useState("generate"); // "generate", "analyze", "intent", "validation"
   const [showMission2, setShowMission2] = useState(false);
+
+  // Language display names
+  const LANG_NAMES = { python: "Python", java: "Java" };
 
   // Abort controller shared by generation and analysis requests
   const abortControllerRef = useRef(null);
@@ -152,7 +188,8 @@ function App() {
   // Load prompts and user info on login
   useEffect(() => {
     if (!token) return;
-    axios.get(`${API_URL}/prompts`)
+    axios
+      .get(`${API_URL}/prompts`)
       .then((res) => setPrompts(res.data))
       .catch((err) => console.error(err));
     loadUserInfo();
@@ -162,9 +199,9 @@ function App() {
   const loadHistory = async () => {
     try {
       const res = await axios.get(`${API_URL}/history`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
       });
-      setHistory(res.data);
+      setHistory(res.data || []);
       setShowHistory(true);
     } catch (err) {
       console.error("Failed to load history:", err);
@@ -176,12 +213,12 @@ function App() {
   const handleRegister = async (e) => {
     e.preventDefault();
     setAuthError("");
-    
+
     if (password !== confirmPassword) {
       setAuthError("Passwords don't match");
       return;
     }
-    
+
     if (!/^[A-Za-z0-9_.-]{3,50}$/.test(username.trim())) {
       setAuthError(
         "Username must be 3-50 characters and use only letters, digits, dots, dashes or underscores."
@@ -199,9 +236,9 @@ function App() {
       await axios.post(`${API_URL}/register`, {
         username: username.trim(),
         email: email.trim(),
-        password
+        password,
       });
-      
+
       // Auto login after registration
       await handleLoginSubmit(e);
     } catch (error) {
@@ -218,21 +255,21 @@ function App() {
 
     try {
       const formData = new FormData();
-      formData.append('username', username);
-      formData.append('password', password);
-      
+      formData.append("username", username);
+      formData.append("password", password);
+
       const response = await axios.post(`${API_URL}/login`, formData, {
         headers: {
-          'Content-Type': 'application/x-www-form-urlencoded'
-        }
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
       });
-      
+
       const { access_token } = response.data;
       setToken(access_token);
       localStorage.setItem("token", access_token);
       setAuthError("");
     } catch (error) {
-      setAuthError(getErrorMessage(error, "Login failed"));
+      setAuthError(getErrorMessage(error, "Invalid credentials"));
     } finally {
       setLoading(false);
     }
@@ -257,7 +294,7 @@ function App() {
   const generateCode = async (force = false) => {
     const prompt = inputText.trim();
     if (!prompt) {
-      setApiError("Please describe what you want to generate.");
+      setApiError("Please describe the code you want to generate.");
       return;
     }
     if (prompt.length > MAX_PROMPT_CHARS) {
@@ -275,17 +312,20 @@ function App() {
     abortControllerRef.current = controller;
 
     try {
-      const response = await axios.post(`${API_URL}/generate`, {
-        text: inputText,
-        language: language,
-        force,
-      }, {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: controller.signal
-      });
+      const response = await axios.post(
+        `${API_URL}/generate`,
+        {
+          text: inputText,
+          language: language,
+          force,
+        },
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        }
+      );
 
       setResult(response.data);
-      // Do NOT auto-reload history — let user open it manually
     } catch (error) {
       if (isCancelError(error)) {
         if (controller.signal.reason !== SILENT_ABORT) {
@@ -310,7 +350,7 @@ function App() {
     abortActiveRequest(false);
   };
 
-  // Analyze text intent (from first code)
+  // Analyze text intent
   const handleTextAnalyze = async () => {
     const text = inputText.trim();
     if (!text) {
@@ -332,16 +372,19 @@ function App() {
     abortControllerRef.current = controller;
 
     try {
-      const response = await axios.post(`${API_URL}/analyze`, {
-        text: inputText,
-        language: intentLanguage,
-      }, {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: controller.signal,
-      });
-      
+      const response = await axios.post(
+        `${API_URL}/analyze`,
+        {
+          text: inputText,
+          language: intentLanguage,
+        },
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        }
+      );
+
       setIntentResult(response.data);
-      
     } catch (error) {
       if (isCancelError(error)) {
         if (controller.signal.reason !== SILENT_ABORT) {
@@ -349,7 +392,7 @@ function App() {
         }
       } else {
         console.error("Analysis error:", error);
-        setApiError(getErrorMessage(error, "Error analyzing text."));
+        setApiError(getErrorMessage(error, "Error analyzing text. Please try again."));
       }
     } finally {
       if (abortControllerRef.current === controller) {
@@ -359,7 +402,7 @@ function App() {
     }
   };
 
-  // Analyze code (comprehensive analysis from second code)
+  // Analyze code sequentially
   const handleCodeAnalyze = async () => {
     const code = inputText.trim();
     if (!code) {
@@ -376,7 +419,6 @@ function App() {
     setApiError("");
     setSectionErrors({});
 
-    // Reset previous results
     setIntentResult(null);
     setFeedbackResult(null);
     setTestsResult(null);
@@ -443,12 +485,12 @@ function App() {
     }
   };
 
-  // PDF Upload — lazy-loads pdfjs-dist only when needed
+  // PDF Upload — lazy-loads pdfjs-dist
   const handlePDFUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     if (file.type !== "application/pdf") {
-      setApiError("Please upload a PDF file.");
+      setApiError("Please upload a valid PDF document.");
       return;
     }
 
@@ -459,10 +501,9 @@ function App() {
       setInputText(text);
     } catch (err) {
       console.error("PDF extraction error:", err);
-      setApiError(err.message || "Failed to read PDF. Please try another file.");
+      setApiError(err.message || "Failed to parse PDF. Please check the document format.");
     } finally {
       setPdfLoading(false);
-      // Reset input so same file can be re-uploaded
       e.target.value = "";
     }
   };
@@ -470,7 +511,8 @@ function App() {
   // Copy code
   const copyCode = useCallback(() => {
     if (!result?.generated_code) return;
-    navigator.clipboard.writeText(result.generated_code)
+    navigator.clipboard
+      .writeText(result.generated_code)
       .then(() => {
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
@@ -486,7 +528,7 @@ function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `generated_code.${ext}`;
+    a.download = `solution.${ext}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, [result]);
@@ -497,7 +539,7 @@ function App() {
     setResult({
       generated_code: item.generated_code,
       explanation: item.explanation,
-      language: historyLanguage
+      language: historyLanguage,
     });
     setLanguage(
       SUPPORTED_LANGUAGES.includes(historyLanguage) ? historyLanguage : "python"
@@ -539,541 +581,776 @@ function App() {
     }
   };
 
-  // Helper: is any analyze section still loading?
   const isAnalyzing = Object.values(analyzeLoading).some(Boolean);
 
-  // Show authentication screen if not logged in
+  // ─────────────────────────────────────────────────────────────────────────────
+  // 1. AUTH SCREEN (Modern Developer Login)
+  // ─────────────────────────────────────────────────────────────────────────────
   if (!token) {
     return (
-      <div className="app">
-        <header>
-          <h1>🤖 AI Code Assistant</h1>
-          <p>Generate and analyze code with AI</p>
-        </header>
+      <div className="auth-page">
+        <div className="auth-card">
+          <div className="auth-brand">
+            <div className="brand-badge">
+              <Code2 size={24} className="brand-icon" />
+            </div>
+            <h2>CodeIntel</h2>
+            <p>AI-powered code generation, analysis & automated review</p>
+          </div>
 
-        <div className="auth-container">
-          <div className="auth-box">
-            <h2>{isLogin ? "Login" : "Register"}</h2>
+          <div className="auth-tabs">
+            <button
+              className={`auth-tab-btn ${isLogin ? "active" : ""}`}
+              onClick={() => {
+                setIsLogin(true);
+                setAuthError("");
+              }}
+            >
+              Sign In
+            </button>
+            <button
+              className={`auth-tab-btn ${!isLogin ? "active" : ""}`}
+              onClick={() => {
+                setIsLogin(false);
+                setAuthError("");
+              }}
+            >
+              Create Account
+            </button>
+          </div>
 
-            {authError && <div className="error-message">{authError}</div>}
+          {authError && (
+            <div className="auth-error-banner" role="alert">
+              <span>{authError}</span>
+            </div>
+          )}
 
-            <form onSubmit={isLogin ? handleLoginSubmit : handleRegister}>
-              <div className="form-group">
+          <form onSubmit={isLogin ? handleLoginSubmit : handleRegister} className="auth-form">
+            <div className="input-group">
+              <label htmlFor="auth-username">Username</label>
+              <div className="input-wrapper">
+                <User size={16} className="input-icon" />
                 <input
+                  id="auth-username"
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Username"
+                  placeholder="Enter your username"
                   autoComplete="username"
                   required
                   disabled={loading}
                 />
               </div>
+            </div>
 
-              {!isLogin && (
-                <div className="form-group">
+            {!isLogin && (
+              <div className="input-group">
+                <label htmlFor="auth-email">Email Address</label>
+                <div className="input-wrapper">
+                  <Mail size={16} className="input-icon" />
                   <input
+                    id="auth-email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Email"
+                    placeholder="name@example.com"
                     autoComplete="email"
                     required
                     disabled={loading}
                   />
                 </div>
-              )}
+              </div>
+            )}
 
-              <div className="form-group">
+            <div className="input-group">
+              <label htmlFor="auth-password">Password</label>
+              <div className="input-wrapper">
+                <Lock size={16} className="input-icon" />
                 <input
-                  type="password"
+                  id="auth-password"
+                  type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password"
+                  placeholder="••••••••"
                   autoComplete={isLogin ? "current-password" : "new-password"}
                   required
                   disabled={loading}
                 />
+                <button
+                  type="button"
+                  className="password-toggle-btn"
+                  onClick={() => setShowPassword(!showPassword)}
+                  tabIndex={-1}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
               </div>
+            </div>
 
-              {!isLogin && (
-                <div className="form-group">
+            {!isLogin && (
+              <div className="input-group">
+                <label htmlFor="auth-confirm">Confirm Password</label>
+                <div className="input-wrapper">
+                  <Lock size={16} className="input-icon" />
                   <input
-                    type="password"
+                    id="auth-confirm"
+                    type={showPassword ? "text" : "password"}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Confirm Password"
+                    placeholder="••••••••"
                     autoComplete="new-password"
                     required
                     disabled={loading}
                   />
                 </div>
+              </div>
+            )}
+
+            <button type="submit" disabled={loading} className="btn-primary auth-submit">
+              {loading ? (
+                <>
+                  <span className="btn-spinner" /> Processing...
+                </>
+              ) : isLogin ? (
+                <>
+                  Sign In <ArrowRight size={16} />
+                </>
+              ) : (
+                <>
+                  Create Account <ArrowRight size={16} />
+                </>
               )}
-
-              <button type="submit" disabled={loading} className="auth-submit-btn">
-                {loading ? "Processing..." : isLogin ? "Login" : "Register"}
-              </button>
-            </form>
-
-            <div className="auth-switch">
-              <p>
-                {isLogin ? "Don't have an account? " : "Already have an account? "}
-                <button
-                  type="button"
-                  className="switch-btn"
-                  onClick={() => { setIsLogin(!isLogin); setAuthError(""); }}
-                >
-                  {isLogin ? "Register" : "Login"}
-                </button>
-              </p>
-            </div>
-          </div>
+            </button>
+          </form>
         </div>
       </div>
     );
   }
 
-  // Show Validation (Mission 2) tab as full page
+  // ─────────────────────────────────────────────────────────────────────────────
+  // 2. VALIDATION VIEW
+  // ─────────────────────────────────────────────────────────────────────────────
   if (showMission2) {
     return (
-      <div className="app">
-        <header>
-          <h1>🤖 AI Code Assistant</h1>
-          <div className="user-info">
-            <span>Welcome, <strong>{user?.username || "User"}</strong>!</span>
-            <button onClick={() => handleTabChange("generate")} className="back-btn">
-              ← Back to Main
+      <div className="app-shell">
+        <header className="top-nav">
+          <div className="nav-brand">
+            <div className="nav-logo">
+              <Terminal size={18} />
+            </div>
+            <span className="nav-title">CodeIntel</span>
+          </div>
+
+          <div className="nav-center">
+            <button onClick={() => handleTabChange("generate")} className="nav-back-btn">
+              ← Return to Workspace
             </button>
-            <button onClick={handleLogout} className="logout-btn">Logout</button>
+          </div>
+
+          <div className="nav-actions">
+            <div className="user-pill">
+              <div className="user-avatar">{user?.username?.[0]?.toUpperCase() || "U"}</div>
+              <span className="user-name">{user?.username || "Developer"}</span>
+            </div>
+            <button onClick={handleLogout} className="btn-icon" title="Log out">
+              <LogOut size={16} />
+            </button>
           </div>
         </header>
-        <FeedbackSystem token={token} />
+
+        <main className="app-workspace full-height">
+          <FeedbackSystem token={token} />
+        </main>
       </div>
     );
   }
 
-  // ── Main workspace ──────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────────
+  // 3. MAIN WORKSPACE (Linear / Cursor Developer IDE)
+  // ─────────────────────────────────────────────────────────────────────────────
   return (
-    <div className="app">
-      <header>
-        <h1>🤖 AI Code Assistant</h1>
-        <p>Generate and analyze code with AI</p>
-        <div className="user-info">
-          <span>Welcome, <strong>{user?.username || "User"}</strong>!</span>
-          <button onClick={handleLogout} className="logout-btn">Logout</button>
+    <div className="app-shell">
+      {/* Top Header Bar */}
+      <header className="top-nav">
+        <div className="nav-brand">
+          <div className="nav-logo">
+            <Code2 size={18} />
+          </div>
+          <span className="nav-title">CodeIntel</span>
+        </div>
+
+        {/* Center Segmented Nav */}
+        <nav className="segmented-nav" role="tablist">
+          <button
+            role="tab"
+            aria-selected={activeTab === "generate"}
+            className={`nav-item ${activeTab === "generate" ? "active" : ""}`}
+            onClick={() => handleTabChange("generate")}
+          >
+            <Sparkles size={15} />
+            <span>Generate</span>
+          </button>
+          <button
+            role="tab"
+            aria-selected={activeTab === "analyze"}
+            className={`nav-item ${activeTab === "analyze" ? "active" : ""}`}
+            onClick={() => handleTabChange("analyze")}
+          >
+            <Search size={15} />
+            <span>Analyze</span>
+          </button>
+          <button
+            role="tab"
+            aria-selected={activeTab === "intent"}
+            className={`nav-item ${activeTab === "intent" ? "active" : ""}`}
+            onClick={() => handleTabChange("intent")}
+          >
+            <FileText size={15} />
+            <span>Intent</span>
+          </button>
+          <button
+            role="tab"
+            aria-selected={activeTab === "validation"}
+            className={`nav-item ${activeTab === "validation" ? "active" : ""}`}
+            onClick={() => handleTabChange("validation")}
+          >
+            <CheckCircle2 size={15} />
+            <span>Validation</span>
+          </button>
+        </nav>
+
+        {/* Right Nav Utilities */}
+        <div className="nav-actions">
+          <button
+            className="btn-ghost history-toggle-btn"
+            onClick={loadHistory}
+            title="Open generation history"
+          >
+            <History size={16} />
+            <span>History</span>
+          </button>
+
+          <div className="user-pill">
+            <div className="user-avatar">{user?.username?.[0]?.toUpperCase() || "D"}</div>
+            <span className="user-name">{user?.username || "Developer"}</span>
+          </div>
+
+          <button onClick={handleLogout} className="btn-icon" title="Log out">
+            <LogOut size={16} />
+          </button>
         </div>
       </header>
 
-      {/* Tab Navigation */}
-      <div className="tab-navigation" role="tablist">
-        {[
-          { id: "generate",  label: "🚀 Generate Code" },
-          { id: "analyze",   label: "🔍 Analyze Code" },
-          { id: "intent",    label: "📝 Intent Analysis" },
-          { id: "validation",label: "💬 Validation" },
-        ].map(({ id, label }) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={activeTab === id}
-            className={`tab-btn ${activeTab === id ? "active" : ""}`}
-            onClick={() => handleTabChange(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      <div className="main-container">
-        {/* ── Input Panel ── */}
-        <div className="input-panel">
-
-          {/* Generate: language + PDF */}
-          {activeTab === "generate" && (
-            <>
-              <div className="language-selector">
-                <label htmlFor="lang-select">Target Language:</label>
-                <select
-                  id="lang-select"
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                >
-                  <option value="python">Python</option>
-                  <option value="java">Java</option>
-                </select>
-              </div>
-
-              <div className="pdf-upload">
-                <label htmlFor="pdf-input" className="pdf-label">
-                  {pdfLoading ? "⏳ Reading PDF..." : "📁 Upload PDF with requirements"}
-                </label>
-                <input
-                  id="pdf-input"
-                  type="file"
-                  accept="application/pdf"
-                  onChange={handlePDFUpload}
-                  disabled={pdfLoading}
-                  aria-label="Upload PDF assignment file"
-                />
-              </div>
-            </>
-          )}
-
-          {/* Analyze: explanation level */}
-          {activeTab === "analyze" && (
-            <div className="language-selector">
-              <label htmlFor="level-select">Explanation Level:</label>
-              <select
-                id="level-select"
-                value={explainLevel}
-                onChange={(e) => setExplainLevel(e.target.value)}
-              >
-                <option value="beginner">Beginner</option>
-                <option value="intermediate">Intermediate</option>
-                <option value="expert">Expert</option>
-              </select>
-            </div>
-          )}
-
-          {/* Intent: language picker */}
-          {activeTab === "intent" && (
-            <div className="language-selector">
-              <label htmlFor="intent-lang">Language:</label>
-              <select
-                id="intent-lang"
-                value={intentLanguage}
-                onChange={(e) => setIntentLanguage(e.target.value)}
-              >
-                <option value="fr">French</option>
-                <option value="en">English</option>
-              </select>
-            </div>
-          )}
-
-          {/* Common Textarea */}
-          <div className="text-input">
-            <textarea
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              aria-label="Code or text input"
-              placeholder={
-                activeTab === "generate"
-                  ? `Describe the ${language} code you want...\n\nOr upload PDF above`
-                  : activeTab === "analyze"
-                  ? "Paste your code here for analysis..."
-                  : "Écris ton texte ici pour analyse d'intention..."
-              }
-              rows={8}
-            />
-          </div>
-
-          {/* Action Buttons */}
-          <div className="action-buttons">
+      {/* Workspace Body */}
+      <div className="workspace-body">
+        {/* LEFT COLUMN: Input & Controls */}
+        <section className="pane pane-editor">
+          {/* Editor Header / Tooling bar */}
+          <div className="pane-header">
             {activeTab === "generate" && (
-              <>
-                <button
-                  className="generate-btn"
-                  onClick={() => generateCode(false)}
-                  disabled={loading || !inputText.trim()}
-                  aria-busy={loading}
-                >
-                  {loading ? "⚡ Generating..." : "🚀 Generate Code"}
-                </button>
-                {result && (
+              <div className="control-row">
+                {/* Language Switcher */}
+                <div className="lang-switcher">
                   <button
-                    className="regenerate-btn"
-                    onClick={handleRegenerate}
-                    disabled={loading}
+                    className={`lang-pill ${language === "python" ? "active" : ""}`}
+                    onClick={() => setLanguage("python")}
                   >
-                    🔄 Regenerate
+                    Python
                   </button>
-                )}
-              </>
+                  <button
+                    className={`lang-pill ${language === "java" ? "active" : ""}`}
+                    onClick={() => setLanguage("java")}
+                  >
+                    Java
+                  </button>
+                </div>
+
+                {/* PDF Upload Button */}
+                <label className="pdf-upload-btn" title="Upload assignment PDF">
+                  <UploadCloud size={14} />
+                  <span>{pdfLoading ? "Reading PDF..." : "Upload PDF"}</span>
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    onChange={handlePDFUpload}
+                    disabled={pdfLoading}
+                  />
+                </label>
+              </div>
             )}
 
             {activeTab === "analyze" && (
-              <button
-                className="analyze-btn"
-                onClick={handleCodeAnalyze}
-                disabled={isAnalyzing || !inputText.trim()}
-                aria-busy={isAnalyzing}
-              >
-                {isAnalyzing ? "🔍 Analyzing..." : "🔍 Analyze Code"}
-              </button>
+              <div className="control-row">
+                <span className="control-label">Explanation Level:</span>
+                <div className="lang-switcher">
+                  {["beginner", "intermediate", "expert"].map((lvl) => (
+                    <button
+                      key={lvl}
+                      className={`lang-pill ${explainLevel === lvl ? "active" : ""}`}
+                      onClick={() => setExplainLevel(lvl)}
+                    >
+                      {lvl.charAt(0).toUpperCase() + lvl.slice(1)}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
 
             {activeTab === "intent" && (
-              <button
-                className="analyze-btn"
-                onClick={handleTextAnalyze}
-                disabled={loading || !inputText.trim()}
-                aria-busy={loading}
-              >
-                {loading ? "📊 Analyzing..." : "📊 Analyser le Texte"}
-              </button>
+              <div className="control-row">
+                <span className="control-label">Language:</span>
+                <div className="lang-switcher">
+                  <button
+                    className={`lang-pill ${intentLanguage === "fr" ? "active" : ""}`}
+                    onClick={() => setIntentLanguage("fr")}
+                  >
+                    French
+                  </button>
+                  <button
+                    className={`lang-pill ${intentLanguage === "en" ? "active" : ""}`}
+                    onClick={() => setIntentLanguage("en")}
+                  >
+                    English
+                  </button>
+                </div>
+              </div>
             )}
-
-            {(((activeTab === "generate" || activeTab === "intent") && loading) ||
-              (activeTab === "analyze" && isAnalyzing)) && (
-              <button
-                className="stop-btn"
-                onClick={stopActiveRequest}
-                aria-label="Stop the current request"
-              >
-                ⏹ Stop
-              </button>
-            )}
-
-            <button className="clear-btn" onClick={clearAll}>
-              🗑️ Clear
-            </button>
           </div>
 
-          {/* Quick Prompts */}
+          {/* Textarea Area */}
+          <div className="editor-container">
+            <textarea
+              className="code-editor-textarea"
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder={
+                activeTab === "generate"
+                  ? `// Describe what ${LANG_NAMES[language]} code you want to build...\n// E.g.: "Create a function to find the shortest path in a weighted graph using Dijkstra's algorithm"`
+                  : activeTab === "analyze"
+                    ? `// Paste your code here to analyze intent, get explanations, code review & unit tests...`
+                    : `Écris ton texte ici pour analyser l'intention sémantique...`
+              }
+              spellCheck={false}
+            />
+          </div>
+
+          {/* Action Bar */}
+          <div className="editor-footer">
+            <div className="action-buttons-left">
+              {activeTab === "generate" && (
+                <>
+                  <button
+                    className="btn-primary"
+                    onClick={() => generateCode(false)}
+                    disabled={loading || !inputText.trim()}
+                  >
+                    {loading ? (
+                      <>
+                        <span className="btn-spinner" /> Generating...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles size={16} /> Generate Code
+                      </>
+                    )}
+                  </button>
+
+                  {result && (
+                    <button
+                      className="btn-secondary"
+                      onClick={handleRegenerate}
+                      disabled={loading}
+                      title="Regenerate with same query"
+                    >
+                      <RotateCw size={15} /> Regenerate
+                    </button>
+                  )}
+                </>
+              )}
+
+              {activeTab === "analyze" && (
+                <button
+                  className="btn-primary"
+                  onClick={handleCodeAnalyze}
+                  disabled={isAnalyzing || !inputText.trim()}
+                >
+                  {isAnalyzing ? (
+                    <>
+                      <span className="btn-spinner" /> Analyzing...
+                    </>
+                  ) : (
+                    <>
+                      <Search size={16} /> Analyze Code
+                    </>
+                  )}
+                </button>
+              )}
+
+              {activeTab === "intent" && (
+                <button
+                  className="btn-primary"
+                  onClick={handleTextAnalyze}
+                  disabled={loading || !inputText.trim()}
+                >
+                  {loading ? (
+                    <>
+                      <span className="btn-spinner" /> Analyzing...
+                    </>
+                  ) : (
+                    <>
+                      <Zap size={16} /> Analyser le Texte
+                    </>
+                  )}
+                </button>
+              )}
+
+              {(((activeTab === "generate" || activeTab === "intent") && loading) ||
+                (activeTab === "analyze" && isAnalyzing)) && (
+                <button
+                  className="btn-stop"
+                  onClick={stopActiveRequest}
+                  title="Stop the current request"
+                >
+                  <Square size={14} /> Stop
+                </button>
+              )}
+
+              <button
+                className="btn-ghost"
+                onClick={clearAll}
+                title="Clear input and results"
+              >
+                <Trash2 size={15} /> Clear
+              </button>
+            </div>
+          </div>
+
+          {/* Quick Examples Pills */}
           {activeTab === "generate" && prompts.length > 0 && (
-            <div className="quick-prompts">
-              <h3>💡 Quick Examples:</h3>
-              <div className="prompts-grid">
+            <div className="quick-prompts-bar">
+              <span className="prompt-label">Quick Examples:</span>
+              <div className="prompts-scroll">
                 {prompts.map((prompt, i) => (
-                  <button key={i} className="prompt-btn" onClick={() => handlePromptClick(prompt)}>
+                  <button
+                    key={i}
+                    className="prompt-chip"
+                    onClick={() => handlePromptClick(prompt)}
+                  >
                     {prompt}
                   </button>
                 ))}
               </div>
             </div>
           )}
+        </section>
 
-          {/* History Button */}
-          <button className="history-btn" onClick={loadHistory} aria-label="View generation history">
-            📚 View History
-          </button>
-        </div>
-
-        {/* ── Output Panel ── */}
-        <div className="output-panel" role="region" aria-label="Results">
-
-          {/* Global error banner with dismiss */}
+        {/* RIGHT COLUMN: Output & Inspection */}
+        <section className="pane pane-output">
+          {/* Global API Banner */}
           {apiError && (
-            <div className="error-banner" role="alert">
+            <div className="toast-banner" role="alert">
               <span>{apiError}</span>
-              <button className="error-dismiss" onClick={() => setApiError("")} aria-label="Dismiss error">✕</button>
+              <button
+                className="toast-close"
+                onClick={() => setApiError("")}
+                aria-label="Close"
+              >
+                <X size={14} />
+              </button>
             </div>
           )}
 
-          {/* ── Generate Output ── */}
+          {/* 1. Generate Output */}
           {activeTab === "generate" && (
             loading ? (
-              <div className="skeleton-wrapper" aria-label="Generating code…">
-                <div className="skeleton-header" />
-                <div className="skeleton-block tall" />
-                <div className="skeleton-block" />
-                <div className="skeleton-block short" />
+              <div className="output-loading">
+                <div className="loading-card">
+                  <div className="mac-dots">
+                    <span className="dot dot-red" />
+                    <span className="dot dot-yellow" />
+                    <span className="dot dot-green" />
+                  </div>
+                  <div className="skeleton-line title" />
+                  <div className="skeleton-box" />
+                  <div className="skeleton-line" />
+                  <div className="skeleton-line short" />
+                </div>
               </div>
             ) : result ? (
-              <>
-                <div className="result-header">
-                  <h2>
-                    <span className="lang-badge">{result.language?.toUpperCase() || "CODE"}</span>
-                    Generated Code
-                  </h2>
-                  <div className="actions">
-                    <button className="copy-btn" onClick={copyCode} aria-label="Copy code">
-                      {copied ? "✓ Copied!" : "📋 Copy"}
+              <div className="code-viewer">
+                {/* Viewer Topbar */}
+                <div className="viewer-header">
+                  <div className="viewer-title">
+                    <FileCode size={16} className="file-icon" />
+                    <span className="file-name">solution.{LANG_EXT[result.language] || "py"}</span>
+                    <span className="badge-lang">
+                      {result.language?.toUpperCase() || "CODE"}
+                    </span>
+                  </div>
+
+                  <div className="viewer-actions">
+                    <button
+                      className="btn-icon-labeled"
+                      onClick={copyCode}
+                      title="Copy code to clipboard"
+                    >
+                      {copied ? <Check size={14} className="icon-green" /> : <Copy size={14} />}
+                      <span>{copied ? "Copied!" : "Copy"}</span>
                     </button>
-                    <button className="download-btn" onClick={downloadCode} aria-label="Download code">
-                      ⬇ Download
+                    <button
+                      className="btn-icon-labeled"
+                      onClick={downloadCode}
+                      title="Download file"
+                    >
+                      <Download size={14} />
+                      <span>Download</span>
                     </button>
                   </div>
                 </div>
 
-                <div className="code-display">
-                  <pre>{result.generated_code}</pre>
+                {/* Code Block with VS Code styling */}
+                <div className="code-scroll-area">
+                  <VSCodeBlock code={result.generated_code} />
                 </div>
 
+                {/* Explanation Card */}
                 {result.explanation && (
-                  <div className="explanation">
-                    <h3>📖 Explanation</h3>
-                    <p>{result.explanation}</p>
+                  <div className="explanation-section">
+                    <div className="explanation-header">
+                      <BookOpen size={16} className="section-icon" />
+                      <span>Code Walkthrough & Explanation</span>
+                    </div>
+                    <div className="explanation-body">
+                      <MarkdownCodeRenderer text={result.explanation} />
+                    </div>
                   </div>
                 )}
-              </>
+              </div>
             ) : (
-              <div className="placeholder">
-                <div className="placeholder-icon">👨‍💻</div>
-                <h3>Your Code Will Appear Here</h3>
-                <p>Type a request or upload a PDF, then click Generate Code</p>
+              <div className="empty-workspace">
+                <div className="empty-icon-box">
+                  <Terminal size={36} />
+                </div>
+                <h3>Ready to generate</h3>
+                <p>Describe your logic or upload a requirements PDF, then click Generate Code.</p>
               </div>
             )
           )}
 
-          {/* ── Analyze Output (progressive / per-section skeleton) ── */}
+          {/* 2. Analyze Output */}
           {activeTab === "analyze" && (
-            <div className="analysis-results">
-              {/* Show placeholder only if nothing has started yet */}
-              {!isAnalyzing && !intentResult && !explanationResult && !feedbackResult && !testsResult ? (
-                <div className="placeholder">
-                  <div className="placeholder-icon">🔍</div>
-                  <h3>Analysis Results Will Appear Here</h3>
-                  <p>Paste your code and click Analyze Code</p>
+            <div className="analysis-feed">
+              {!isAnalyzing &&
+                !intentResult &&
+                !explanationResult &&
+                !feedbackResult &&
+                !testsResult ? (
+                <div className="empty-workspace">
+                  <div className="empty-icon-box">
+                    <Search size={36} />
+                  </div>
+                  <h3>Comprehensive Code Analysis</h3>
+                  <p>Paste your snippet to extract intent, multi-level explanations, code quality review & unit tests.</p>
                 </div>
               ) : (
-                <>
-                  {/* Intent section */}
+                <div className="analysis-cards">
+                  {/* Intent Card */}
                   {analyzeLoading.intent ? (
-                    <div className="analysis-section skeleton-wrapper" aria-label="Loading intent…">
-                      <div className="skeleton-header" />
-                      <div className="skeleton-block short" />
+                    <div className="analysis-item-card loading">
+                      <div className="skeleton-line title" />
+                      <div className="skeleton-line short" />
                     </div>
                   ) : intentResult ? (
-                    <div className="analysis-section">
-                      <h3>🎯 Intent Detected</h3>
-                      <div className="intent-card">
+                    <div className="analysis-item-card">
+                      <div className="card-top">
+                        <Target size={16} className="card-icon intent-icon" />
+                        <h4>Intent Detected</h4>
+                      </div>
+                      <div className="intent-payload">
                         {intentResult.intent?.[0] ? (
                           <>
-                            <span className="intent-badge">{intentResult.intent[0].label}</span>
-                            <span className="confidence">
-                              {(intentResult.intent[0].score * 100).toFixed(2)}% confidence
+                            <span className="intent-badge-pill">
+                              {intentResult.intent[0].label}
+                            </span>
+                            <span className="confidence-pill">
+                              {(intentResult.intent[0].score * 100).toFixed(1)}% match
                             </span>
                           </>
                         ) : (
                           <>
-                            <span className="intent-badge">{intentResult.intent}</span>
-                            <span className="confidence">
-                              {(intentResult.score * 100).toFixed(2)}% confidence
+                            <span className="intent-badge-pill">{intentResult.intent}</span>
+                            <span className="confidence-pill">
+                              {(intentResult.score * 100).toFixed(1)}% match
                             </span>
                           </>
                         )}
                       </div>
                     </div>
                   ) : sectionErrors.intent ? (
-                    <div className="analysis-section result-error">⚠ {sectionErrors.intent}</div>
+                    <div className="analysis-item-card error">
+                      <span>{sectionErrors.intent}</span>
+                    </div>
                   ) : null}
 
-                  {/* Explanation section */}
+                  {/* Explanation Card */}
                   {analyzeLoading.explain ? (
-                    <div className="analysis-section skeleton-wrapper" aria-label="Loading explanation…">
-                      <div className="skeleton-header" />
-                      <div className="skeleton-block tall" />
+                    <div className="analysis-item-card loading">
+                      <div className="skeleton-line title" />
+                      <div className="skeleton-box" />
                     </div>
                   ) : explanationResult ? (
-                    <div className="analysis-section">
-                      <h3>📚 Explanation <span className="level-tag">{explainLevel}</span></h3>
-                      <div className="explanation-card">
-                        <pre>{explanationResult.explanation}</pre>
+                    <div className="analysis-item-card">
+                      <div className="card-top">
+                        <BookOpen size={16} className="card-icon explain-icon" />
+                        <h4>Explanation</h4>
+                        <span className="level-badge">{explainLevel}</span>
+                      </div>
+                      <div className="card-content-block">
+                        <MarkdownCodeRenderer text={explanationResult.explanation} />
                       </div>
                     </div>
                   ) : sectionErrors.explain ? (
-                    <div className="analysis-section result-error">⚠ {sectionErrors.explain}</div>
+                    <div className="analysis-item-card error">
+                      <span>{sectionErrors.explain}</span>
+                    </div>
                   ) : null}
 
-                  {/* Feedback section */}
+                  {/* Feedback Card */}
                   {analyzeLoading.feedback ? (
-                    <div className="analysis-section skeleton-wrapper" aria-label="Loading feedback…">
-                      <div className="skeleton-header" />
-                      <div className="skeleton-block" />
-                      <div className="skeleton-block short" />
+                    <div className="analysis-item-card loading">
+                      <div className="skeleton-line title" />
+                      <div className="skeleton-line" />
+                      <div className="skeleton-line short" />
                     </div>
                   ) : feedbackResult ? (
-                    <div className="analysis-section">
-                      <h3>💡 Code Review</h3>
-                      <div className="feedback-card">
-                        <pre>{feedbackResult.feedback}</pre>
+                    <div className="analysis-item-card">
+                      <div className="card-top">
+                        <ShieldCheck size={16} className="card-icon feedback-icon" />
+                        <h4>Code Review & Quality Score</h4>
+                      </div>
+                      <div className="card-content-block">
+                        <MarkdownCodeRenderer text={feedbackResult.feedback} />
                       </div>
                     </div>
                   ) : sectionErrors.feedback ? (
-                    <div className="analysis-section result-error">⚠ {sectionErrors.feedback}</div>
+                    <div className="analysis-item-card error">
+                      <span>{sectionErrors.feedback}</span>
+                    </div>
                   ) : null}
 
-                  {/* Tests section */}
+                  {/* Unit Tests Card */}
                   {analyzeLoading.tests ? (
-                    <div className="analysis-section skeleton-wrapper" aria-label="Loading tests…">
-                      <div className="skeleton-header" />
-                      <div className="skeleton-block tall" />
+                    <div className="analysis-item-card loading">
+                      <div className="skeleton-line title" />
+                      <div className="skeleton-box" />
                     </div>
                   ) : testsResult ? (
-                    <div className="analysis-section">
-                      <h3>🧪 Generated Tests</h3>
-                      <div className="tests-card">
-                        <pre>{testsResult.tests}</pre>
+                    <div className="analysis-item-card">
+                      <div className="card-top">
+                        <TestTube2 size={16} className="card-icon test-icon" />
+                        <h4>Automated Unit Tests</h4>
+                      </div>
+                      <div className="card-content-block code-mode">
+                        <VSCodeBlock code={testsResult.tests} />
                       </div>
                     </div>
                   ) : sectionErrors.tests ? (
-                    <div className="analysis-section result-error">⚠ {sectionErrors.tests}</div>
+                    <div className="analysis-item-card error">
+                      <span>{sectionErrors.tests}</span>
+                    </div>
                   ) : null}
-                </>
+                </div>
               )}
             </div>
           )}
 
-          {/* ── Intent Analysis Output ── */}
+          {/* 3. Intent Output */}
           {activeTab === "intent" && (
-            <div className="text-analysis-results">
+            <div className="analysis-feed">
               {loading ? (
-                <div className="skeleton-wrapper" aria-label="Analyzing…">
-                  <div className="skeleton-header" />
-                  <div className="skeleton-block" />
-                  <div className="skeleton-block short" />
+                <div className="output-loading">
+                  <div className="loading-card">
+                    <div className="skeleton-line title" />
+                    <div className="skeleton-box" />
+                  </div>
                 </div>
               ) : intentResult ? (
-                <div className="analysis-section">
-                  <h3>📊 Résultat de l'Analyse de Texte</h3>
-                  <div className="result-display">
-                    <pre>{JSON.stringify(intentResult, null, 2)}</pre>
-                    {intentResult.intent?.[0] && (
-                      <div className="intent-details">
-                        <p><strong>🎯 Intention :</strong> {intentResult.intent[0].label}</p>
-                        <p><strong>📈 Score :</strong> {(intentResult.intent[0].score * 100).toFixed(2)}%</p>
-                      </div>
-                    )}
+                <div className="analysis-item-card">
+                  <div className="card-top">
+                    <Target size={16} className="card-icon intent-icon" />
+                    <h4>Résultat de l&apos;Analyse d&apos;Intention</h4>
+                  </div>
+                  <div className="card-content-block code-mode">
+                    <VSCodeBlock code={JSON.stringify(intentResult, null, 2)} />
                   </div>
                 </div>
               ) : (
-                <div className="placeholder">
-                  <div className="placeholder-icon">📝</div>
-                  <h3>Intent Analysis Results</h3>
-                  <p>Écris ton texte et clique sur "Analyser le Texte"</p>
+                <div className="empty-workspace">
+                  <div className="empty-icon-box">
+                    <FileText size={36} />
+                  </div>
+                  <h3>Intent Analysis Ready</h3>
+                  <p>Écrivez votre texte à gauche et cliquez sur Analyser le Texte.</p>
                 </div>
               )}
             </div>
           )}
-        </div>
+        </section>
       </div>
 
-      {/* History Modal — closes on backdrop click */}
+      {/* History Drawer Modal */}
       {showHistory && (
         <div
-          className="history-modal"
+          className="modal-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label="Generation History"
-          onClick={(e) => { if (e.target === e.currentTarget) setShowHistory(false); }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowHistory(false);
+          }}
         >
-          <div className="modal-content">
-            <div className="modal-header">
-              <h3>📚 Generation History</h3>
-              <button className="close-btn" onClick={() => setShowHistory(false)} aria-label="Close history">✕</button>
+          <div className="drawer-panel">
+            <div className="drawer-header">
+              <div className="drawer-title">
+                <History size={18} />
+                <h3>Generation History</h3>
+              </div>
+              <button
+                className="btn-icon"
+                onClick={() => setShowHistory(false)}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
             </div>
-            <div className="history-list">
+
+            <div className="drawer-body">
               {history.length === 0 ? (
-                <p className="no-history">No history yet. Generate some code first!</p>
+                <div className="empty-history">
+                  <Clock size={28} />
+                  <p>No history yet. Generate some code first!</p>
+                </div>
               ) : (
                 history.map((item, i) => (
                   <div
                     key={i}
-                    className="history-item"
+                    className="history-entry-card"
                     onClick={() => loadFromHistory(item)}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => e.key === "Enter" && loadFromHistory(item)}
                   >
-                    <div className="item-header">
-                      <span className="item-lang">{item.language}</span>
-                      <span className="item-time">
+                    <div className="entry-header">
+                      <span className="entry-lang">{item.language}</span>
+                      <span className="entry-time">
                         {new Date(item.timestamp).toLocaleDateString()}{" "}
-                        {new Date(item.timestamp).toLocaleTimeString()}
+                        {new Date(item.timestamp).toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
                       </span>
                     </div>
-                    <p className="item-query">{item.query}</p>
+                    <p className="entry-query">{item.query}</p>
                   </div>
                 ))
               )}

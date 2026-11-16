@@ -6,11 +6,12 @@ import {
   Info,
   Zap,
   Eye,
+  Edit3,
   MessageSquare,
   FileCheck,
   Code,
 } from "lucide-react";
-
+import { VSCodeBlock, tokenizeCodeLine } from "./VSCodeBlock.jsx";
 import "./App.css";
 
 async function readError(response) {
@@ -32,6 +33,7 @@ async function readError(response) {
 
 const FeedbackSystem = ({ token = "" }) => {
   const [code, setCode] = useState("");
+  const [isEditing, setIsEditing] = useState(false);
   const [annotations, setAnnotations] = useState([]);
   const [validationResults, setValidationResults] = useState(null);
   const [isValidating, setIsValidating] = useState(false);
@@ -71,7 +73,6 @@ main()`;
   const VALIDATE_URL = `${API_BASE}/api/feedback/validate`;
   const CORRECTION_URL = `${API_BASE}/api/correction/`;
   const SUBMIT_FEEDBACK_URL = `${API_BASE}/api/feedback/feedback`;
-
   const requestHeaders = {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -110,7 +111,9 @@ main()`;
       console.error(err);
       setStatusMessage({
         type: "error",
-        text: err.message || "Erreur de validation backend. Vérifiez que le serveur est démarré.",
+        text:
+          err.message ||
+          "Erreur de validation backend. Vérifiez que le serveur est démarré.",
       });
     }
 
@@ -141,7 +144,9 @@ main()`;
       console.error(err);
       setStatusMessage({
         type: "error",
-        text: err.message || "Erreur de correction backend. Vérifiez le service de correction.",
+        text:
+          err.message ||
+          "Erreur de correction backend. Vérifiez le service de correction.",
       });
     }
 
@@ -181,7 +186,9 @@ main()`;
       console.error(err);
       setStatusMessage({
         type: "error",
-        text: err.message || "Erreur lors de l'envoi du feedback au backend.",
+        text:
+          err.message ||
+          "Erreur lors de l'envoi du feedback au backend.",
       });
     }
   };
@@ -267,7 +274,27 @@ main()`;
 
                 <div className="fs-actions">
                   <button
-                    onClick={validateCode}
+                    type="button"
+                    onClick={() => setIsEditing(!isEditing)}
+                    className="btn btn-secondary"
+                    title={isEditing ? "Afficher la coloration syntaxique VS Code" : "Modifier le code source"}
+                  >
+                    {isEditing ? (
+                      <>
+                        <Eye size={16} /> Coloration VS Code
+                      </>
+                    ) : (
+                      <>
+                        <Edit3 size={16} /> Modifier
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setIsEditing(false);
+                      validateCode();
+                    }}
                     disabled={isValidating || !code.trim()}
                     className="btn btn-blue"
                   >
@@ -283,7 +310,10 @@ main()`;
                   </button>
 
                   <button
-                    onClick={autoCorrect}
+                    onClick={() => {
+                      setIsEditing(false);
+                      autoCorrect();
+                    }}
                     disabled={isCorrecting || !annotations.length}
                     className="btn btn-purple"
                   >
@@ -322,12 +352,43 @@ main()`;
                     })}
                   </div>
 
-                  <textarea
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    className="codeArea"
-                    spellCheck={false}
-                  />
+                  {!isEditing ? (
+                    <div
+                      className="codeAreaHighlight"
+                      onClick={() => setIsEditing(true)}
+                      title="Cliquez pour modifier le code"
+                    >
+                      {code.split("\n").map((line, idx) => {
+                        const parts = tokenizeCodeLine(line);
+                        const isHl = highlightedLine === idx + 1;
+                        return (
+                          <div
+                            key={idx}
+                            className={`codeHighlightLine ${isHl ? "highlighted" : ""}`}
+                          >
+                            {parts.length === 0 ? (
+                              "\u00A0"
+                            ) : (
+                              parts.map((p, pIdx) => (
+                                <span key={pIdx} className={`tok-${p.type}`}>
+                                  {p.text}
+                                </span>
+                              ))
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <textarea
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      onBlur={() => setIsEditing(false)}
+                      className="codeArea"
+                      autoFocus
+                      spellCheck={false}
+                    />
+                  )}
                 </div>
               </div>
 
@@ -407,7 +468,7 @@ main()`;
                 </div>
 
                 <div className="codePreview">
-                  <pre className="codePreviewText">{correctedCode}</pre>
+                  <VSCodeBlock code={correctedCode} />
                 </div>
 
                 <div className="fixes">
@@ -424,53 +485,53 @@ main()`;
           </div>
 
           <div className="fs-right">
-  {/* Feedback form (affiché après validation) */}
-  {validationResults && (
-    <div className="fs-card">
-      <h2 className="fs-cardTitle">💬 Donner un feedback</h2>
+            {/* Feedback form (affiché après validation) */}
+            {validationResults && (
+              <div className="fs-card">
+                <h2 className="fs-cardTitle">💬 Donner un feedback</h2>
 
-      <label className="fs-label">Type</label>
-      <select
-        className="fs-input"
-        value={feedbackType}
-        onChange={(e) => setFeedbackType(e.target.value)}
-      >
-        <option value="">-- Choisir --</option>
-        <option value="positive">👍 Positif</option>
-        <option value="negative">👎 Négatif</option>
-        <option value="suggestion">💡 Suggestion</option>
-      </select>
+                <label className="fs-label">Type</label>
+                <select
+                  className="fs-input"
+                  value={feedbackType}
+                  onChange={(e) => setFeedbackType(e.target.value)}
+                >
+                  <option value="">-- Choisir --</option>
+                  <option value="positive">👍 Positif</option>
+                  <option value="negative">👎 Négatif</option>
+                  <option value="suggestion">💡 Suggestion</option>
+                </select>
 
-      <label className="fs-label">Commentaire</label>
-      <textarea
-        className="fs-input"
-        rows={4}
-        value={feedbackComment}
-        onChange={(e) => setFeedbackComment(e.target.value)}
-        placeholder="Écris ton commentaire..."
-      />
+                <label className="fs-label">Commentaire</label>
+                <textarea
+                  className="fs-input"
+                  rows={4}
+                  value={feedbackComment}
+                  onChange={(e) => setFeedbackComment(e.target.value)}
+                  placeholder="Écris ton commentaire..."
+                />
 
-      <label className="fs-label">Note (1 à 5)</label>
-      <input
-        className="fs-input"
-        type="number"
-        min="1"
-        max="5"
-        value={rating}
-        onChange={(e) => setRating(Number(e.target.value))}
-      />
+                <label className="fs-label">Note (1 à 5)</label>
+                <input
+                  className="fs-input"
+                  type="number"
+                  min="1"
+                  max="5"
+                  value={rating}
+                  onChange={(e) => setRating(Number(e.target.value))}
+                />
 
-      <button
-        className="btn btn-blue"
-        onClick={submitFeedback}
-        disabled={!feedbackType}
-        style={{ marginTop: "12px", width: "100%" }}
-      >
-        Envoyer le feedback
-      </button>
-    </div>
-  )}
-</div>
+                <button
+                  className="btn btn-blue"
+                  onClick={submitFeedback}
+                  disabled={!feedbackType}
+                  style={{ marginTop: "12px", width: "100%" }}
+                >
+                  Envoyer le feedback
+                </button>
+              </div>
+            )}
+          </div>
 
         </div>
       </div>
