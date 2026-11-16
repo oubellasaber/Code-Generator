@@ -29,9 +29,7 @@ import {
   Eye,
   EyeOff,
   X,
-  Clock,
-  Layers,
-  ChevronRight
+  Clock
 } from "lucide-react";
 import FeedbackSystem from "./feedbackSystem.jsx";
 import { VSCodeBlock, MarkdownCodeRenderer } from "./VSCodeBlock.jsx";
@@ -52,6 +50,10 @@ async function extractTextFromPDF(file) {
   }
   return text;
 }
+
+// Language mapping
+const LANG_EXT = { python: "py", java: "java" };
+const LANG_NAMES = { python: "Python", java: "Java" };
 
 function App() {
   // Authentication state
@@ -99,12 +101,21 @@ function App() {
 
   const API_URL = "http://localhost:8000";
 
-  // Language mapping
-  const LANG_EXT = { python: "py", java: "java" };
-  const LANG_NAMES = { python: "Python", java: "Java" };
 
   // Abort controller ref to stop ongoing generation requests
   const abortControllerRef = useRef(null);
+
+  // Load user info
+  const loadUserInfo = useCallback(async () => {
+    try {
+      const response = await axios.get(`${API_URL}/users/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setUser(response.data);
+    } catch (err) {
+      console.error("Failed to load user info:", err);
+    }
+  }, [token]);
 
   // Load prompts on mount if logged in
   useEffect(() => {
@@ -116,19 +127,7 @@ function App() {
 
       loadUserInfo();
     }
-  }, [token]);
-
-  // Load user info
-  const loadUserInfo = async () => {
-    try {
-      const response = await axios.get(`${API_URL}/users/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setUser(response.data);
-    } catch (err) {
-      console.error("Failed to load user info:", err);
-    }
-  };
+  }, [token, loadUserInfo]);
 
   // Load history
   const loadHistory = async () => {

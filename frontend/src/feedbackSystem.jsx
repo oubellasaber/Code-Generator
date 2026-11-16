@@ -25,7 +25,6 @@ const FeedbackSystem = () => {
   const [feedbackType, setFeedbackType] = useState("positive");
   const [feedbackComment, setFeedbackComment] = useState("");
   const [rating, setRating] = useState(5);
-  const [showFeedbackForm, setShowFeedbackForm] = useState(false);
   const [appliedFixes, setAppliedFixes] = useState([]);
   const [highlightedLine, setHighlightedLine] = useState(null);
   const [statusMessage, setStatusMessage] = useState(null); // { type: 'error' | 'success', text: string }
@@ -148,7 +147,6 @@ main()`;
       }
 
       setStatusMessage({ type: "success", text: "✅ Feedback enregistré avec succès !" });
-      setShowFeedbackForm(false);
       setFeedbackComment("");
       setRating(5);
     } catch (err) {
@@ -291,7 +289,7 @@ main()`;
                           <span className={hasAnn ? "lineNum hot" : "lineNum"}>
                             {idx + 1}
                           </span>
-                          {hasAnn ? <span className="pulseDot" /> : null}
+                          {hasAnn ? getAnnotationIcon(lineAnns[0].type) : null}
                         </div>
                       );
                     })}

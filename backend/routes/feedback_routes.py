@@ -71,10 +71,11 @@ async def submit_feedback(request: FeedbackRequest):
     """
     try:
         # Pour l'instant, stocker en mémoire
+        type_val = request.type.value if hasattr(request.type, "value") else str(request.type or "positive")
         feedback_data = {
             "id": len(feedbacks_storage) + 1,
             "code_id": request.code_id,
-            "type": request.type.value,
+            "type": type_val,
             "comment": request.comment,
             "rating": request.rating,
             "timestamp": str(datetime.now())
