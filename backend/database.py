@@ -1,37 +1,42 @@
 # backend/database.py
-from sqlalchemy import create_engine, text, inspect
+"""Database engine, session factory and schema bootstrap helpers."""
+
+from __future__ import annotations
+
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import declarative_base, sessionmaker
-from dotenv import load_dotenv
 
-load_dotenv()
+from core.config import get_settings
 
-# ====================== DATABASE CONFIG ======================
-import os
-db_host = os.getenv("DB_HOST", "localhost")
-db_port = os.getenv("DB_PORT", "3306")
-db_user = os.getenv("DB_USER", "root")
-db_pass = os.getenv("DB_PASSWORD", "admin")
-db_name = os.getenv("DB_NAME", "codehistory")
+settings = get_settings()
+DATABASE_URL = settings.sqlalchemy_url
 
-DATABASE_URL = os.getenv("DATABASE_URL", f"mysql+pymysql://{db_user}:{db_pass}@{db_host}:{db_port}/{db_name}")
+_engine_kwargs: dict = {
+    "echo": settings.db_echo,
+    "pool_pre_ping": True,
+}
 
-engine = create_engine(
-    DATABASE_URL,
-    echo=True,              # set False in production
-    pool_pre_ping=True,
-    pool_size=5,
-    max_overflow=10,
-    connect_args={"connect_timeout": 10}
-)
+if DATABASE_URL.startswith("sqlite"):
+    # SQLite does not support server-side pool sizing in the same way.
+    _engine_kwargs["connect_args"] = {"check_same_thread": False}
+else:
+    _engine_kwargs.update(
+        pool_size=5,
+        max_overflow=10,
+        connect_args={"connect_timeout": 10},
+    )
+
+engine = create_engine(DATABASE_URL, **_engine_kwargs)
 
 SessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,
-    bind=engine
+    bind=engine,
 )
 
 # ====================== BASE ======================
 Base = declarative_base()
+
 
 # ====================== DEPENDENCY ======================
 def get_db():
@@ -41,29 +46,41 @@ def get_db():
     finally:
         db.close()
 
+
 # ====================== DATABASE TOOLS ======================
-def check_database_connection():
-    """
-    Test database connection
-    """
+def check_database_connection() -> bool:
+    """Test the database connection."""
     try:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
         print("✅ Database connection successful")
         return True
-    except Exception as e:
-        print(f"❌ Database connection failed: {e}")
+    except Exception as exc:  # pragma: no cover - environment dependent
+        print(f"❌ Database connection failed: {exc}")
         return False
 
 
 def create_tables():
-    """
-    Create ALL tables (yours + friend's)
-    """
+    """Create all tables (main models + feedback models)."""
     import models
-    import models_extra  # IMPORTANT: load all models
+    import models_extra  # noqa: F401 - ensure all models are registered
 
-    print("🔄 Creating tables in database: codehistory")
+    # One-time compatibility: the legacy code_validations table predates the
+    # user_id column and was never written to, so recreating it is safe.
+    inspector = inspect(engine)
+    if "code_validations" in inspector.get_table_names():
+        columns = {
+            column["name"]
+            for column in inspector.get_columns("code_validations")
+        }
+        if "user_id" not in columns:
+            print(
+                "⚠️ Legacy code_validations table found without user_id; "
+                "recreating it."
+            )
+            models.CodeValidation.__table__.drop(bind=engine, checkfirst=True)
+
+    print(f"🔄 Creating tables in database: {settings.db_name}")
     Base.metadata.create_all(bind=engine)
 
     inspector = inspect(engine)

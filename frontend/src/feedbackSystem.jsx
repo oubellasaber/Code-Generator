@@ -14,7 +14,24 @@ import {
 import { VSCodeBlock, tokenizeCodeLine } from "./VSCodeBlock.jsx";
 import "./App.css";
 
-const FeedbackSystem = () => {
+async function readError(response) {
+  try {
+    const data = await response.json();
+    if (Array.isArray(data.detail)) {
+      return data.detail
+        .map((item) => item?.msg || item?.message || String(item))
+        .join("; ");
+    }
+    if (typeof data.detail === "string") {
+      return data.detail;
+    }
+  } catch {
+    // Fall through to the status code.
+  }
+  return `HTTP ${response.status}`;
+}
+
+const FeedbackSystem = ({ token = "" }) => {
   const [code, setCode] = useState("");
   const [isEditing, setIsEditing] = useState(false);
   const [annotations, setAnnotations] = useState([]);
@@ -28,6 +45,9 @@ const FeedbackSystem = () => {
   const [appliedFixes, setAppliedFixes] = useState([]);
   const [highlightedLine, setHighlightedLine] = useState(null);
   const [statusMessage, setStatusMessage] = useState(null); // { type: 'error' | 'success', text: string }
+
+  const [validationLanguage, setValidationLanguage] = useState("python");
+  const [codeId, setCodeId] = useState("");
 
   useEffect(() => {
     const exampleCode = `def calculate_fibonacci(n):
@@ -55,6 +75,11 @@ main()`;
   const CORRECTION_URL = `${API_BASE}/api/correction/`;
   const SUBMIT_FEEDBACK_URL = `${API_BASE}/api/feedback/feedback`;
 
+  const requestHeaders = {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+
   const validateCode = async () => {
     setIsValidating(true);
     setAnnotations([]);
@@ -63,13 +88,12 @@ main()`;
     try {
       const response = await fetch(VALIDATE_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, language: "python" }),
+        headers: requestHeaders,
+        body: JSON.stringify({ code, language: validationLanguage }),
       });
 
       if (!response.ok) {
-        const t = await response.text();
-        throw new Error(`HTTP ${response.status}: ${t}`);
+        throw new Error(await readError(response));
       }
 
       const data = await response.json();
@@ -79,10 +103,19 @@ main()`;
         syntax_valid: data.valid,
         quality_score: data.quality_score,
         total_issues: data.total_issues,
+        model: data.model,
       });
+      setCodeId(`code-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+      // A new validation invalidates any previous correction.
+      setCorrectedCode("");
+      setAppliedFixes([]);
     } catch (err) {
       console.error(err);
-      setStatusMessage({ type: "error", text: "Erreur de validation backend. Vérifiez que le serveur est démarré." });
+
+      setStatusMessage({
+        type: "error",
+        text: err.message || "Erreur de validation backend. Vérifiez que le serveur est démarré.",
+      });
     }
 
     setIsValidating(false);
@@ -95,25 +128,26 @@ main()`;
     try {
       const response = await fetch(CORRECTION_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, language: "python" }),
+        headers: requestHeaders,
+        body: JSON.stringify({ code, language: validationLanguage }),
       });
 
       if (!response.ok) {
-        const t = await response.text();
-        throw new Error(`HTTP ${response.status}: ${t}`);
+        throw new Error(await readError(response));
       }
 
       const data = await response.json();
       setCorrectedCode(data.corrected_code || "");
-      setAppliedFixes([
-        "Correction automatique IA (CodeT5)",
-        "Style amélioré",
-        "Lisibilité améliorée",
-      ]);
+      setAppliedFixes(
+        data.model ? [`Correction générée par ${data.model}`] : []
+      );
     } catch (err) {
       console.error(err);
-      setStatusMessage({ type: "error", text: "Erreur de correction backend. Vérifiez le service de correction." });
+
+      setStatusMessage({
+        type: "error",
+        text: err.message || "Erreur de correction backend. Vérifiez le service de correction.",
+      });
     }
 
     setIsCorrecting(false);
@@ -132,9 +166,9 @@ main()`;
     try {
       const response = await fetch(SUBMIT_FEEDBACK_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: requestHeaders,
         body: JSON.stringify({
-          code_id: "temp-code-id",
+          code_id: codeId || "manual",
           type: feedbackType,
           comment: feedbackComment,
           rating,
@@ -142,8 +176,7 @@ main()`;
       });
 
       if (!response.ok) {
-        const t = await response.text();
-        throw new Error(`HTTP ${response.status}: ${t}`);
+        throw new Error(await readError(response));
       }
 
       setStatusMessage({ type: "success", text: "✅ Feedback enregistré avec succès !" });
@@ -151,7 +184,10 @@ main()`;
       setRating(5);
     } catch (err) {
       console.error(err);
-      setStatusMessage({ type: "error", text: "Erreur lors de l'envoi du feedback au backend." });
+      setStatusMessage({
+        type: "error",
+        text: err.message || "Erreur lors de l'envoi du feedback au backend.",
+      });
     }
   };
 
@@ -189,6 +225,25 @@ main()`;
           <p className="fs-subtitle">
             Validation automatique, corrections et système d&apos;annotations
           </p>
+          <div className="fs-language">
+            <label htmlFor="validation-language">Langage :</label>
+            <select
+              id="validation-language"
+              value={validationLanguage}
+              onChange={(e) => {
+                setValidationLanguage(e.target.value);
+                setAnnotations([]);
+                setValidationResults(null);
+                setCorrectedCode("");
+                setAppliedFixes([]);
+                setCodeId("");
+                setStatusMessage(null);
+              }}
+            >
+              <option value="python">Python</option>
+              <option value="java">Java</option>
+            </select>
+          </div>
         </div>
 
         {statusMessage && (
@@ -282,7 +337,7 @@ main()`;
                       return (
                         <div
                           key={idx}
-                          className="lineNumRow"
+                          className={`lineNumRow ${highlightedLine === idx + 1 ? "active" : ""}`}
                           onMouseEnter={() => setHighlightedLine(idx + 1)}
                           onMouseLeave={() => setHighlightedLine(null)}
                         >
@@ -334,6 +389,29 @@ main()`;
                   )}
                 </div>
               </div>
+
+              {annotations.length > 0 && (
+                <div className="fs-annotations">
+                  <h3 className="fs-annotationsTitle">
+                    Annotations ({annotations.length})
+                  </h3>
+                  {annotations.map((ann, index) => (
+                    <div
+                      key={`${ann.line}-${ann.type}-${index}`}
+                      className={`fs-annotation severity-${ann.severity || "info"} ${highlightedLine === ann.line ? "is-active" : ""
+                        }`}
+                      onMouseEnter={() => setHighlightedLine(ann.line)}
+                      onMouseLeave={() => setHighlightedLine(null)}
+                    >
+                      {getAnnotationIcon(ann.type)}
+                      <span className="fs-annotation-line">
+                        {ann.line > 0 ? `Ligne ${ann.line}` : "Global"}
+                      </span>
+                      <span className="fs-annotation-message">{ann.message}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {validationResults && (
                 <div className="resultCard">
@@ -391,7 +469,7 @@ main()`;
                 </div>
 
                 <div className="fixes">
-                  <h3 className="fixesTitle">Corrections appliquées:</h3>
+                  <h3 className="fixesTitle">Détails de la correction :</h3>
                   {appliedFixes.map((fix, idx) => (
                     <div key={idx} className="fixRow">
                       <CheckCircle size={16} className="icon icon-green" />
