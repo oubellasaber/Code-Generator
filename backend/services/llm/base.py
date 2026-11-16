@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 
+
 class BaseLLMProvider(ABC):
     """Abstract interface that all AI providers must follow."""
 
@@ -26,4 +27,9 @@ class BaseLLMProvider(ABC):
     @abstractmethod
     def review_code(self, code: str) -> str:
         """Review code quality and return feedback."""
+        pass
+
+    @abstractmethod
+    def classify_intent(self, text: str) -> dict:
+        """Classify the user's intent as {intent, confidence}."""
         pass

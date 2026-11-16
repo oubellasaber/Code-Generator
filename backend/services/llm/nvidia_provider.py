@@ -1,73 +1,164 @@
-import os
+import json
+import logging
+import random
 import re
+import time
+
 import requests
+
+from core.config import get_settings
+
 from .base import BaseLLMProvider
 
+logger = logging.getLogger(__name__)
+
+
 class NvidiaProvider(BaseLLMProvider):
-    """NVIDIA NIM Cloud Provider implementing BaseLLMProvider."""
+    """NVIDIA NIM cloud provider implementing BaseLLMProvider."""
 
-    def __init__(self):
-        self.api_key = os.getenv("NVIDIA_API_KEY", "").strip()
-        self.url = "https://integrate.api.nvidia.com/v1/chat/completions"
-        self.model = os.getenv("NVIDIA_MODEL", "minimaxai/minimax-m3.1-flash")
-        
+    API_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
+
+    def __init__(self) -> None:
+        settings = get_settings()
+        self.api_key = (settings.nvidia_api_key or "").strip()
+        self.model = settings.nvidia_model
+        self.fallback_models = settings.nvidia_fallback_models_list
+        self.timeout = settings.nvidia_timeout_seconds
+        self.max_retries = 2
+
         if not self.api_key:
-            print("⚠️ WARNING: NVIDIA_API_KEY is not set in environment or .env file.")
+            logger.warning("NVIDIA_API_KEY is not set in environment or .env file.")
 
-        self.headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json"
-        }
+        self.session = requests.Session()
+        self.session.headers.update(
+            {
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            }
+        )
 
-    def _call(self, system_prompt: str, user_prompt: str, max_tokens: int = 800, temperature: float = 0.2) -> str:
-        import time
-        active_model = os.getenv("NVIDIA_MODEL", self.model)
-        models_to_try = [active_model]
-        if "google/gemma-4-31b-it" not in models_to_try:
-            models_to_try.append("google/gemma-4-31b-it")
+    # ------------------------------------------------------------------
+    # HTTP layer
+    # ------------------------------------------------------------------
+    def _models_to_try(self) -> list[str]:
+        models = [self.model, *self.fallback_models]
+        return list(dict.fromkeys(model for model in models if model))
 
-        last_error = None
-        for current_model in models_to_try:
+    def _retry_after(self, response: requests.Response, attempt: int) -> float:
+        try:
+            return max(1.0, float(response.headers.get("Retry-After", 0)))
+        except (TypeError, ValueError):
+            pass
+        # Exponential backoff with jitter, capped at 15 seconds.
+        return min(2.5 * (2**attempt) + random.uniform(0.0, 0.5), 15.0)
+
+    def _call(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: int = 800,
+        temperature: float = 0.2,
+    ) -> str:
+        last_error: Exception | None = None
+
+        for current_model in self._models_to_try():
             payload = {
                 "model": current_model,
                 "messages": [
                     {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
+                    {"role": "user", "content": user_prompt},
                 ],
                 "temperature": temperature,
-                "max_tokens": max_tokens
+                "max_tokens": max_tokens,
             }
 
-            for attempt in range(2):
+            for attempt in range(self.max_retries):
                 try:
-                    response = requests.post(self.url, headers=self.headers, json=payload, timeout=25)
-                    if response.status_code == 429:
-                        retry_after = float(response.headers.get("Retry-After", 2.5 * (attempt + 1)))
-                        time.sleep(retry_after)
-                        continue
-                    elif response.status_code in (503, 504) and attempt < 1:
-                        time.sleep(1.5)
-                        continue
+                    response = self.session.post(
+                        self.API_URL, json=payload, timeout=self.timeout
+                    )
+                except requests.exceptions.Timeout:
+                    last_error = RuntimeError(
+                        f"Timeout while calling model {current_model}"
+                    )
+                    break  # try the next fallback model immediately
+                except requests.exceptions.RequestException as exc:
+                    last_error = RuntimeError(
+                        f"Failed to communicate with NVIDIA API: {exc}"
+                    )
+                    break
 
+                status_code = response.status_code
+
+                if status_code == 429:
+                    retry_after = self._retry_after(response, attempt)
+                    last_error = RuntimeError(
+                        f"Rate limited by NVIDIA API (model {current_model})"
+                    )
+                    logger.warning(
+                        "NVIDIA rate limit hit for %s, retrying in %.1fs",
+                        current_model,
+                        retry_after,
+                    )
+                    time.sleep(retry_after)
+                    continue
+
+                if status_code in (500, 502, 503, 504):
+                    last_error = RuntimeError(
+                        f"NVIDIA API unavailable ({status_code}) for model {current_model}"
+                    )
+                    if attempt < self.max_retries - 1:
+                        time.sleep(min(1.5 * (attempt + 1), 5.0))
+                        continue
+                    break
+
+                if status_code in (401, 403):
+                    raise RuntimeError(
+                        "NVIDIA API authentication failed. Check NVIDIA_API_KEY."
+                    )
+
+                if status_code in (404, 410):
+                    last_error = RuntimeError(
+                        f"Model {current_model} is unavailable ({status_code})"
+                    )
+                    break  # switch model immediately
+
+                try:
                     response.raise_for_status()
+                except requests.exceptions.HTTPError as exc:
+                    last_error = RuntimeError(
+                        f"NVIDIA API error ({status_code}): {response.text[:300]}"
+                    )
+                    logger.error("NVIDIA API HTTP error: %s", exc)
+                    break
+
+                try:
                     data = response.json()
                     choice = data["choices"][0]["message"]
-                    content = choice.get("content") or choice.get("reasoning_content") or ""
-                    if content.strip():
-                        return content.strip()
-                except requests.exceptions.Timeout:
-                    last_error = RuntimeError(f"Timeout on model {current_model}")
-                    break  # Move to next fallback model immediately!
-                except requests.exceptions.HTTPError as e:
-                    error_detail = response.text if response else str(e)
-                    last_error = RuntimeError(f"NVIDIA API Error ({response.status_code}): {error_detail}")
-                    if response.status_code in (404, 410):
-                        break  # Model deprecated, switch model immediately
-                except Exception as e:
-                    last_error = RuntimeError(f"Failed to communicate with NVIDIA API: {str(e)}")
+                    content = (
+                        choice.get("content")
+                        or choice.get("reasoning_content")
+                        or ""
+                    )
+                except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
+                    last_error = RuntimeError(
+                        f"Unexpected response from NVIDIA API: {exc}"
+                    )
+                    break
 
-        raise last_error
+                if content.strip():
+                    return content.strip()
 
+                last_error = RuntimeError(
+                    f"Empty response from model {current_model}"
+                )
+                break
+
+        raise last_error or RuntimeError("NVIDIA API call failed without a specific error")
+
+    # ------------------------------------------------------------------
+    # Prompting
+    # ------------------------------------------------------------------
     def _clean_code_block(self, text: str) -> str:
         """Strip markdown fences ```python ... ``` if the model wraps it."""
         text = text.strip()
@@ -78,8 +169,9 @@ class NvidiaProvider(BaseLLMProvider):
 
     def generate_code(self, prompt: str, language: str = "python") -> str:
         system = (
-            f"You are an expert {language} developer. Generate clean, efficient, production-ready {language} code. "
-            f"Return ONLY valid {language} code without conversational introductory or concluding text."
+            f"You are an expert {language} developer. Generate clean, efficient, "
+            f"production-ready {language} code. Return ONLY valid {language} code "
+            "without conversational introductory or concluding text."
         )
         raw = self._call(system, prompt)
         return self._clean_code_block(raw)
@@ -87,7 +179,7 @@ class NvidiaProvider(BaseLLMProvider):
     def explain_code(self, code: str, level: str = "beginner") -> str:
         system = (
             f"You are a computer science professor explaining code to a {level} programmer. "
-            f"Break down what the code does step-by-step, explain key algorithms/structures, "
+            "Break down what the code does step-by-step, explain key algorithms/structures, "
             f"and adapt your vocabulary to the {level} level."
         )
         return self._call(system, f"Please explain this code:\n\n```\n{code}\n```")
@@ -102,8 +194,9 @@ class NvidiaProvider(BaseLLMProvider):
 
     def correct_code(self, code: str, language: str = "python") -> str:
         system = (
-            f"You are a senior code reviewer and debugger. Analyze the provided {language} code, identify any bugs, "
-            f"syntax errors, performance bottlenecks, or security flaws, and provide the fully corrected, working code."
+            f"You are a senior code reviewer and debugger. Analyze the provided {language} code, "
+            "identify any bugs, syntax errors, performance bottlenecks, or security flaws, and "
+            "provide the fully corrected, working code."
         )
         raw = self._call(system, f"Find and fix all bugs in this {language} code:\n\n```\n{code}\n```")
         return self._clean_code_block(raw)
@@ -115,3 +208,51 @@ class NvidiaProvider(BaseLLMProvider):
             "3) Suggestions for optimization and best practices."
         )
         return self._call(system, f"Perform a code review for this code:\n\n```\n{code}\n```")
+
+    def classify_intent(self, text: str) -> dict:
+        labels = "explain code, generate tests, give feedback, general question"
+        system = (
+            "You classify user requests for a code assistant. "
+            f"Choose exactly one label from: {labels}. "
+            'Reply with ONLY JSON: {"intent": "<label>", '
+            '"confidence": <number between 0 and 1>}'
+        )
+        raw = self._call(system, text, max_tokens=80, temperature=0.0)
+        data = self._parse_json(raw)
+
+        intent = str(data.get("intent", "")).strip().lower()
+        aliases = {
+            "explain": "explain code",
+            "explanation": "explain code",
+            "tests": "generate tests",
+            "test": "generate tests",
+            "feedback": "give feedback",
+            "review": "give feedback",
+            "general": "general question",
+        }
+        intent = aliases.get(intent, intent)
+        if intent not in {
+            "explain code",
+            "generate tests",
+            "give feedback",
+            "general question",
+        }:
+            raise ValueError(f"Unexpected intent label: {data.get('intent')!r}")
+
+        try:
+            confidence = float(data.get("confidence", 0.7))
+        except (TypeError, ValueError):
+            confidence = 0.7
+
+        return {
+            "intent": intent,
+            "confidence": max(0.0, min(confidence, 1.0)),
+        }
+
+    def _parse_json(self, raw: str) -> dict:
+        text = self._clean_code_block(raw)
+        start = text.find("{")
+        end = text.rfind("}")
+        if start == -1 or end == -1:
+            raise ValueError("Model did not return a JSON object")
+        return json.loads(text[start : end + 1])
