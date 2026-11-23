@@ -118,6 +118,17 @@ function App() {
   const [token, setToken] = useState(localStorage.getItem("token") || "");
   const [user, setUser] = useState(null);
 
+  // Email verification state
+  const [isVerifying, setIsVerifying] = useState(() => {
+    return Boolean(localStorage.getItem("is_verifying") === "true");
+  });
+  const [verificationCode, setVerificationCode] = useState("");
+  const [verifyEmail, setVerifyEmail] = useState(() => {
+    return localStorage.getItem("pending_verify_email") || "";
+  });
+  const [verifyNotice, setVerifyNotice] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
+
   // State for Code Generation
   const [inputText, setInputText] = useState("");
   const [language, setLanguage] = useState("python");
@@ -185,6 +196,15 @@ function App() {
     }
   }, [token]);
 
+  // Cooldown countdown for resending verification code
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
   // Load prompts and user info on login
   useEffect(() => {
     if (!token) return;
@@ -233,14 +253,26 @@ function App() {
 
     setLoading(true);
     try {
-      await axios.post(`${API_URL}/register`, {
+      const regResp = await axios.post(`${API_URL}/register`, {
         username: username.trim(),
         email: email.trim(),
         password,
       });
 
-      // Auto login after registration
-      await handleLoginSubmit(e);
+      if (regResp.data.is_verified) {
+        // Auto login if email verification is not required
+        await handleLoginSubmit(e);
+      } else {
+        // Email verification required
+        const targetEmail = email.trim();
+        setVerifyEmail(targetEmail);
+        setIsVerifying(true);
+        localStorage.setItem("is_verifying", "true");
+        localStorage.setItem("pending_verify_email", targetEmail);
+        setVerifyNotice(`We've sent a 6-digit verification code to ${targetEmail}.`);
+        setVerificationCode("");
+        setResendCooldown(60);
+      }
     } catch (error) {
       setAuthError(getErrorMessage(error, "Registration failed"));
     } finally {
@@ -269,7 +301,89 @@ function App() {
       localStorage.setItem("token", access_token);
       setAuthError("");
     } catch (error) {
-      setAuthError(getErrorMessage(error, "Invalid credentials"));
+      if (
+        error.response?.status === 403 &&
+        error.response?.data?.detail?.includes("Email not verified")
+      ) {
+        const userEmail = error.response.headers["x-user-email"] || email.trim();
+        setVerifyEmail(userEmail);
+        setIsVerifying(true);
+        localStorage.setItem("is_verifying", "true");
+        if (userEmail) localStorage.setItem("pending_verify_email", userEmail);
+        setVerifyNotice("Your email is not verified yet. Please enter the verification code sent to your email.");
+        setAuthError("");
+        setResendCooldown(30);
+      } else {
+        setAuthError(getErrorMessage(error, "Invalid credentials"));
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyCode = async (e) => {
+    e.preventDefault();
+    setAuthError("");
+
+    const targetEmail = (verifyEmail || email).trim();
+    if (!targetEmail || targetEmail.length < 5) {
+      setAuthError("Please enter your email address.");
+      return;
+    }
+
+    if (!verificationCode || verificationCode.trim().length < 4) {
+      setAuthError("Please enter the 6-digit verification code.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const response = await axios.post(`${API_URL}/verify-email`, {
+        email: targetEmail,
+        code: verificationCode.trim(),
+      });
+
+      if (response.data.access_token) {
+        setToken(response.data.access_token);
+        localStorage.setItem("token", response.data.access_token);
+        setIsVerifying(false);
+        localStorage.removeItem("is_verifying");
+        localStorage.removeItem("pending_verify_email");
+        setVerificationCode("");
+        setVerifyNotice("");
+      } else {
+        setIsVerifying(false);
+        localStorage.removeItem("is_verifying");
+        localStorage.removeItem("pending_verify_email");
+        setIsLogin(true);
+        setAuthError("Email verified successfully! Please sign in.");
+      }
+    } catch (error) {
+      setAuthError(getErrorMessage(error, "Verification failed"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    const targetEmail = (verifyEmail || email).trim();
+    if (!targetEmail || targetEmail.length < 5) {
+      setAuthError("Please enter your email address to resend the code.");
+      return;
+    }
+    if (resendCooldown > 0) return;
+    setAuthError("");
+    setLoading(true);
+
+    try {
+      await axios.post(`${API_URL}/resend-verification`, {
+        email: targetEmail,
+      });
+      setVerifyNotice(`A fresh 6-digit code has been sent to ${targetEmail}.`);
+      setResendCooldown(60);
+    } catch (error) {
+      setAuthError(getErrorMessage(error, "Failed to resend code"));
     } finally {
       setLoading(false);
     }
@@ -587,6 +701,122 @@ function App() {
   // 1. AUTH SCREEN (Modern Developer Login)
   // ─────────────────────────────────────────────────────────────────────────────
   if (!token) {
+    if (isVerifying) {
+      return (
+        <div className="auth-page">
+          <div className="auth-card">
+            <div className="auth-brand">
+              <div className="brand-badge verification-badge">
+                <Mail size={24} className="brand-icon" />
+              </div>
+              <h2>Verify Your Email</h2>
+              <p>
+                We sent a 6-digit verification code to<br />
+                <strong className="verify-email-highlight">{verifyEmail || email}</strong>
+              </p>
+            </div>
+
+            {verifyNotice && (
+              <div className="auth-notice-banner" role="status">
+                <span>{verifyNotice}</span>
+              </div>
+            )}
+
+            {authError && (
+              <div className="auth-error-banner" role="alert">
+                <span>{authError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleVerifyCode} className="auth-form">
+              <div className="input-group">
+                <label htmlFor="verify-target-email">Email Address</label>
+                <div className="input-wrapper">
+                  <Mail className="input-icon" size={18} />
+                  <input
+                    id="verify-target-email"
+                    type="email"
+                    value={verifyEmail || email}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setVerifyEmail(val);
+                      localStorage.setItem("pending_verify_email", val);
+                    }}
+                    placeholder="name@example.com"
+                    required
+                    disabled={loading}
+                  />
+                </div>
+              </div>
+
+              <div className="input-group">
+                <label htmlFor="verification-code">6-Digit Verification Code</label>
+                <div className="input-wrapper">
+                  <input
+                    id="verification-code"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={6}
+                    value={verificationCode}
+                    onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ""))}
+                    placeholder="123456"
+                    className="verification-input"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    required
+                    disabled={loading}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || verificationCode.length < 4}
+                className="btn-primary auth-submit"
+              >
+                {loading ? (
+                  <>
+                    <span className="btn-spinner" /> Verifying...
+                  </>
+                ) : (
+                  <>
+                    Verify & Continue <ArrowRight size={16} />
+                  </>
+                )}
+              </button>
+
+              <div className="verification-actions">
+                <button
+                  type="button"
+                  onClick={handleResendCode}
+                  disabled={loading || resendCooldown > 0}
+                  className="btn-ghost resend-btn"
+                >
+                  <RotateCw size={14} className={loading ? "spin-icon" : ""} />
+                  {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : "Resend Code"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsVerifying(false);
+                    localStorage.removeItem("is_verifying");
+                    setIsLogin(true);
+                    setAuthError("");
+                    setVerifyNotice("");
+                  }}
+                  className="btn-link back-to-login"
+                >
+                  Back to Sign In
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="auth-page">
         <div className="auth-card">
@@ -722,6 +952,23 @@ function App() {
                 </>
               )}
             </button>
+
+            {isLogin && (
+              <div style={{ textAlign: "center", marginTop: "8px" }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVerifyEmail(email.trim());
+                    setIsVerifying(true);
+                    setAuthError("");
+                    setVerifyNotice("Enter your email and the 6-digit verification code below.");
+                  }}
+                  className="btn-link back-to-login"
+                >
+                  Have an unverified account? Enter verification code
+                </button>
+              </div>
+            )}
           </form>
         </div>
       </div>
@@ -752,6 +999,11 @@ function App() {
             <div className="user-pill">
               <div className="user-avatar">{user?.username?.[0]?.toUpperCase() || "U"}</div>
               <span className="user-name">{user?.username || "Developer"}</span>
+              {user?.is_verified && (
+                <span className="verified-badge" title="Email Verified">
+                  <CheckCircle2 size={13} className="verified-icon" />
+                </span>
+              )}
             </div>
             <button onClick={handleLogout} className="btn-icon" title="Log out">
               <LogOut size={16} />
@@ -834,6 +1086,11 @@ function App() {
           <div className="user-pill">
             <div className="user-avatar">{user?.username?.[0]?.toUpperCase() || "D"}</div>
             <span className="user-name">{user?.username || "Developer"}</span>
+            {user?.is_verified && (
+              <span className="verified-badge" title="Email Verified">
+                <CheckCircle2 size={13} className="verified-icon" />
+              </span>
+            )}
           </div>
 
           <button onClick={handleLogout} className="btn-icon" title="Log out">

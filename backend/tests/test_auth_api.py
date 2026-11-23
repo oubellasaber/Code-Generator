@@ -27,7 +27,7 @@ def test_register_returns_public_user_without_password(client):
     response = client.post("/register", json=_payload())
     assert response.status_code == 201
     body = response.json()
-    assert set(body) == {"id", "username", "email", "created_at"}
+    assert set(body) == {"id", "username", "email", "created_at", "is_verified"}
     assert "password" not in body
     assert "hashed_password" not in body
 
@@ -88,3 +88,57 @@ def test_protected_endpoints_require_a_token(client):
         == 401
     )
     assert client.post("/analyze", json={"text": "explain this"}).status_code == 401
+
+
+def test_email_verification_flow(client):
+    from database import SessionLocal
+    from models import User
+
+    payload = _payload()
+    reg = client.post("/register", json=payload)
+    assert reg.status_code == 201
+
+    # Fetch code from database
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.username == payload["username"]).first()
+        assert user is not None
+        code = user.verification_code
+        assert code is not None
+    finally:
+        db.close()
+
+    # Wrong code should fail
+    bad_verify = client.post(
+        "/verify-email", json={"email": payload["email"], "code": "000000"}
+    )
+    assert bad_verify.status_code == 400
+
+    # Resend code
+    resend = client.post("/resend-verification", json={"email": payload["email"]})
+    assert resend.status_code == 200
+
+    # Fetch new code
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.username == payload["username"]).first()
+        new_code = user.verification_code
+        assert new_code is not None
+    finally:
+        db.close()
+
+    # Correct code should succeed
+    good_verify = client.post(
+        "/verify-email", json={"email": payload["email"], "code": new_code}
+    )
+    assert good_verify.status_code == 200
+    res_data = good_verify.json()
+    assert res_data["verified"] is True
+    assert res_data["access_token"] is not None
+
+    # Re-verifying returns success / already verified
+    re_verify = client.post(
+        "/verify-email", json={"email": payload["email"], "code": new_code}
+    )
+    assert re_verify.status_code == 200
+
