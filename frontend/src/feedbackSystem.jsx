@@ -6,6 +6,7 @@ import {
   Info,
   Zap,
   Eye,
+  Edit3,
   MessageSquare,
   FileCheck,
   Code,
@@ -32,6 +33,7 @@ async function readError(response) {
 
 const FeedbackSystem = ({ token = "" }) => {
   const [code, setCode] = useState("");
+  const [isEditing, setIsEditing] = useState(false);
   const [annotations, setAnnotations] = useState([]);
   const lineNumsRef = useRef(null);
 
@@ -79,7 +81,6 @@ main()`;
   const VALIDATE_URL = `${API_BASE}/api/feedback/validate`;
   const CORRECTION_URL = `${API_BASE}/api/correction/`;
   const SUBMIT_FEEDBACK_URL = `${API_BASE}/api/feedback/feedback`;
-
   const requestHeaders = {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -119,7 +120,9 @@ main()`;
 
       setStatusMessage({
         type: "error",
-        text: err.message || "Erreur de validation backend. Vérifiez que le serveur est démarré.",
+        text:
+          err.message ||
+          "Erreur de validation backend. Vérifiez que le serveur est démarré.",
       });
     }
 
@@ -151,7 +154,9 @@ main()`;
 
       setStatusMessage({
         type: "error",
-        text: err.message || "Erreur de correction backend. Vérifiez le service de correction.",
+        text:
+          err.message ||
+          "Erreur de correction backend. Vérifiez le service de correction.",
       });
     }
 
@@ -191,7 +196,9 @@ main()`;
       console.error(err);
       setStatusMessage({
         type: "error",
-        text: err.message || "Erreur lors de l'envoi du feedback au backend.",
+        text:
+          err.message ||
+          "Erreur lors de l'envoi du feedback au backend.",
       });
     }
   };
@@ -297,7 +304,27 @@ main()`;
 
                 <div className="fs-actions">
                   <button
-                    onClick={validateCode}
+                    type="button"
+                    onClick={() => setIsEditing(!isEditing)}
+                    className="btn btn-secondary"
+                    title={isEditing ? "Afficher la coloration syntaxique VS Code" : "Modifier le code source"}
+                  >
+                    {isEditing ? (
+                      <>
+                        <Eye size={16} /> Coloration VS Code
+                      </>
+                    ) : (
+                      <>
+                        <Edit3 size={16} /> Modifier
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setIsEditing(false);
+                      validateCode();
+                    }}
                     disabled={isValidating || !code.trim()}
                     className="btn btn-blue"
                   >
@@ -313,7 +340,10 @@ main()`;
                   </button>
 
                   <button
-                    onClick={autoCorrect}
+                    onClick={() => {
+                      setIsEditing(false);
+                      autoCorrect();
+                    }}
                     disabled={isCorrecting || !annotations.length}
                     className="btn btn-purple"
                   >

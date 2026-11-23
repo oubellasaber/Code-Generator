@@ -722,6 +722,9 @@ button, input, select, textarea {
 .icon-green {
   color: var(--accent-emerald);
 }
+.dot-red { background: #ef4444; }
+.dot-yellow { background: #f59e0b; }
+.dot-green { background: #10b981; }
 
 /* Code Output Area */
 .code-scroll-area {
@@ -1783,3 +1786,107 @@ button, input, select, textarea {
   font-size: 13px;
   margin-bottom: 4px;
 }
+
+/* ==========================================================================
+   Email Verification Styles
+   ========================================================================== */
+.verification-badge {
+  background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%) !important;
+  box-shadow: 0 0 20px rgba(14, 165, 233, 0.4) !important;
+}
+
+.verify-email-highlight {
+  color: #38bdf8;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.auth-notice-banner {
+  padding: 10px 14px;
+  background: rgba(14, 165, 233, 0.15);
+  border: 1px solid rgba(14, 165, 233, 0.35);
+  border-radius: var(--radius-sm);
+  color: #7dd3fc;
+  font-size: 13px;
+  margin-bottom: 16px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.verification-input {
+  font-family: 'JetBrains Mono', 'Courier New', monospace !important;
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  letter-spacing: 10px !important;
+  text-align: center !important;
+  padding: 12px 16px !important;
+  color: #38bdf8 !important;
+  background: rgba(15, 23, 42, 0.8) !important;
+  border: 2px solid rgba(99, 102, 241, 0.4) !important;
+  border-radius: var(--radius-md) !important;
+  transition: all 0.2s ease !important;
+}
+
+.verification-input:focus {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 15px rgba(56, 189, 248, 0.3) !important;
+}
+
+.verification-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.resend-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  transition: all 0.15s ease;
+}
+
+.resend-btn:hover:not(:disabled) {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.resend-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.back-to-login {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 0.15s ease;
+}
+
+.back-to-login:hover {
+  color: #fff;
+}
+
+.verified-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  color: #10b981;
+}
+
+.verified-icon {
+  filter: drop-shadow(0 0 4px rgba(16, 185, 129, 0.4));
+}
+

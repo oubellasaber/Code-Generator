@@ -63,7 +63,7 @@ def check_database_connection() -> bool:
 def create_tables():
     """Create all tables (main models + feedback models)."""
     import models
-    import models_extra  # noqa: F401 - ensure all models are registered
+    import models_extra  # noqa: F401
 
     # One-time compatibility: the legacy code_validations table predates the
     # user_id column and was never written to, so recreating it is safe.
@@ -79,6 +79,23 @@ def create_tables():
                 "recreating it."
             )
             models.CodeValidation.__table__.drop(bind=engine, checkfirst=True)
+
+    # Auto-migrate users table if is_verified columns are missing
+    if "users" in inspector.get_table_names():
+        user_columns = {
+            column["name"]
+            for column in inspector.get_columns("users")
+        }
+        with engine.begin() as conn:
+            if "is_verified" not in user_columns:
+                print("🔄 Migrating users table: adding is_verified column")
+                conn.execute(text("ALTER TABLE users ADD COLUMN is_verified BOOLEAN DEFAULT 0"))
+            if "verification_code" not in user_columns:
+                print("🔄 Migrating users table: adding verification_code column")
+                conn.execute(text("ALTER TABLE users ADD COLUMN verification_code VARCHAR(64)"))
+            if "verification_code_expires_at" not in user_columns:
+                print("🔄 Migrating users table: adding verification_code_expires_at column")
+                conn.execute(text("ALTER TABLE users ADD COLUMN verification_code_expires_at DATETIME"))
 
     print(f"🔄 Creating tables in database: {settings.db_name}")
     Base.metadata.create_all(bind=engine)

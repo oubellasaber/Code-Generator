@@ -25,8 +25,8 @@ class CodeBERTScorer:
 
         self._loaded = True
         try:
-            import torch
-            from transformers import AutoModel, AutoTokenizer
+            import torch  # type: ignore
+            from transformers import AutoModel, AutoTokenizer  # type: ignore
         except ImportError:
             logger.info(
                 "transformers/torch are not installed; CodeBERT mode will fall "

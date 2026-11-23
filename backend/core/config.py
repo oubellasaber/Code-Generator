@@ -64,6 +64,18 @@ class Settings(BaseSettings):
     require_auth_for_tools: bool = False
 
     # ---------------------------------------------------------------
+    # Email Verification & SMTP
+    # ---------------------------------------------------------------
+    require_email_verification: bool = True
+    email_verification_expire_minutes: int = Field(default=15, ge=1, le=1440)
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = "noreply@codegen.local"
+    smtp_tls: bool = True
+
+    # ---------------------------------------------------------------
     # Database
     # ---------------------------------------------------------------
     database_url: str = ""

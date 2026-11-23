@@ -66,6 +66,17 @@ function App() {
   const [token, setToken] = useState(localStorage.getItem("token") || "");
   const [user, setUser] = useState(null);
 
+  // Email verification state
+  const [isVerifying, setIsVerifying] = useState(() => {
+    return Boolean(localStorage.getItem("is_verifying") === "true");
+  });
+  const [verificationCode, setVerificationCode] = useState("");
+  const [verifyEmail, setVerifyEmail] = useState(() => {
+    return localStorage.getItem("pending_verify_email") || "";
+  });
+  const [verifyNotice, setVerifyNotice] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
+
   // State for Code Generation
   const [inputText, setInputText] = useState("");
   const [language, setLanguage] = useState("python");
@@ -460,6 +471,122 @@ function App() {
   // 1. AUTH SCREEN (Modern Developer Login)
   // ─────────────────────────────────────────────────────────────────────────────
   if (!token) {
+    if (isVerifying) {
+      return (
+        <div className="auth-page">
+          <div className="auth-card">
+            <div className="auth-brand">
+              <div className="brand-badge verification-badge">
+                <Mail size={24} className="brand-icon" />
+              </div>
+              <h2>Verify Your Email</h2>
+              <p>
+                We sent a 6-digit verification code to<br />
+                <strong className="verify-email-highlight">{verifyEmail || email}</strong>
+              </p>
+            </div>
+
+            {verifyNotice && (
+              <div className="auth-notice-banner" role="status">
+                <span>{verifyNotice}</span>
+              </div>
+            )}
+
+            {authError && (
+              <div className="auth-error-banner" role="alert">
+                <span>{authError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleVerifyCode} className="auth-form">
+              <div className="input-group">
+                <label htmlFor="verify-target-email">Email Address</label>
+                <div className="input-wrapper">
+                  <Mail className="input-icon" size={18} />
+                  <input
+                    id="verify-target-email"
+                    type="email"
+                    value={verifyEmail || email}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setVerifyEmail(val);
+                      localStorage.setItem("pending_verify_email", val);
+                    }}
+                    placeholder="name@example.com"
+                    required
+                    disabled={loading}
+                  />
+                </div>
+              </div>
+
+              <div className="input-group">
+                <label htmlFor="verification-code">6-Digit Verification Code</label>
+                <div className="input-wrapper">
+                  <input
+                    id="verification-code"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={6}
+                    value={verificationCode}
+                    onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ""))}
+                    placeholder="123456"
+                    className="verification-input"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    required
+                    disabled={loading}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || verificationCode.length < 4}
+                className="btn-primary auth-submit"
+              >
+                {loading ? (
+                  <>
+                    <span className="btn-spinner" /> Verifying...
+                  </>
+                ) : (
+                  <>
+                    Verify & Continue <ArrowRight size={16} />
+                  </>
+                )}
+              </button>
+
+              <div className="verification-actions">
+                <button
+                  type="button"
+                  onClick={handleResendCode}
+                  disabled={loading || resendCooldown > 0}
+                  className="btn-ghost resend-btn"
+                >
+                  <RotateCw size={14} className={loading ? "spin-icon" : ""} />
+                  {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : "Resend Code"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsVerifying(false);
+                    localStorage.removeItem("is_verifying");
+                    setIsLogin(true);
+                    setAuthError("");
+                    setVerifyNotice("");
+                  }}
+                  className="btn-link back-to-login"
+                >
+                  Back to Sign In
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="auth-page">
         <div className="auth-card">
