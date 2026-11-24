@@ -29,10 +29,14 @@ import {
   Eye,
   EyeOff,
   X,
-  Clock
+  Clock,
+  ArrowLeft,
+  Sun,
+  Moon
 } from "lucide-react";
 import FeedbackSystem from "./feedbackSystem.jsx";
 import { VSCodeBlock, MarkdownCodeRenderer } from "./VSCodeBlock.jsx";
+import LandingPage from "./LandingPage";
 import "./App.css";
 
 const API_URL = "http://localhost:8000";
@@ -115,8 +119,23 @@ function App() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLogin, setIsLogin] = useState(true);
+  const [authView, setAuthView] = useState(null); // null = LandingPage, "login" = Sign In, "register" = Create Account
   const [token, setToken] = useState(localStorage.getItem("token") || "");
   const [user, setUser] = useState(null);
+
+  // Global Theme (Dark / Light)
+  const [theme, setTheme] = useState(() => {
+    return localStorage.getItem("app_theme") || "dark";
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("app_theme", theme);
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  };
 
   // Email verification state
   const [isVerifying, setIsVerifying] = useState(() => {
@@ -401,6 +420,7 @@ function App() {
     setLanguage("python");
     setIntentLanguage("fr");
     setActiveTab("generate");
+    setAuthView(null);
     resetResults();
   };
 
@@ -698,13 +718,72 @@ function App() {
   const isAnalyzing = Object.values(analyzeLoading).some(Boolean);
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // 1. AUTH SCREEN (Modern Developer Login)
+  // ─────────────────────────────────────────────────────────────────────────────
+  // 1. AUTH SCREEN & LANDING PAGE
   // ─────────────────────────────────────────────────────────────────────────────
   if (!token) {
+    if (!isVerifying && !authView) {
+      return (
+        <LandingPage
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onOpenLogin={() => {
+            setAuthView("login");
+            setIsLogin(true);
+            setAuthError("");
+          }}
+          onOpenRegister={() => {
+            setAuthView("register");
+            setIsLogin(false);
+            setAuthError("");
+          }}
+        />
+      );
+    }
+
     if (isVerifying) {
       return (
         <div className="auth-page">
           <div className="auth-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthView(null);
+                  setIsVerifying(false);
+                  setAuthError("");
+                  setVerifyNotice("");
+                }}
+                className="btn-back-to-home"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  background: "none",
+                  border: "none",
+                  color: "var(--text-secondary)",
+                  cursor: "pointer",
+                  fontSize: "0.85rem",
+                  padding: "4px 8px",
+                  borderRadius: "6px",
+                  transition: "color 0.2s, background 0.2s"
+                }}
+              >
+                <ArrowLeft size={16} />
+                <span>Retour à l'accueil</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="btn-ghost"
+                style={{ width: "32px", height: "32px", padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: "50%" }}
+                title={theme === "dark" ? "Passer en mode clair" : "Passer en mode sombre"}
+              >
+                {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+              </button>
+            </div>
+
             <div className="auth-brand">
               <div className="brand-badge verification-badge">
                 <Mail size={24} className="brand-icon" />
@@ -803,6 +882,7 @@ function App() {
                     setIsVerifying(false);
                     localStorage.removeItem("is_verifying");
                     setIsLogin(true);
+                    setAuthView("login");
                     setAuthError("");
                     setVerifyNotice("");
                   }}
@@ -820,11 +900,48 @@ function App() {
     return (
       <div className="auth-page">
         <div className="auth-card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthView(null);
+                setAuthError("");
+              }}
+              className="btn-back-to-home"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                background: "none",
+                border: "none",
+                color: "var(--text-secondary)",
+                cursor: "pointer",
+                fontSize: "0.85rem",
+                padding: "4px 8px",
+                borderRadius: "6px",
+                transition: "color 0.2s, background 0.2s"
+              }}
+            >
+              <ArrowLeft size={16} />
+              <span>Retour à l'accueil</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="btn-ghost"
+              style={{ width: "32px", height: "32px", padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: "50%" }}
+              title={theme === "dark" ? "Passer en mode clair" : "Passer en mode sombre"}
+            >
+              {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+          </div>
+
           <div className="auth-brand">
             <div className="brand-badge">
               <Code2 size={24} className="brand-icon" />
             </div>
-            <h2>CodeIntel</h2>
+            <h2>CodeGenerator</h2>
             <p>AI-powered code generation, analysis & automated review</p>
           </div>
 
@@ -833,6 +950,7 @@ function App() {
               className={`auth-tab-btn ${isLogin ? "active" : ""}`}
               onClick={() => {
                 setIsLogin(true);
+                setAuthView("login");
                 setAuthError("");
               }}
             >
@@ -842,6 +960,7 @@ function App() {
               className={`auth-tab-btn ${!isLogin ? "active" : ""}`}
               onClick={() => {
                 setIsLogin(false);
+                setAuthView("register");
                 setAuthError("");
               }}
             >
@@ -996,6 +1115,15 @@ function App() {
           </div>
 
           <div className="nav-actions">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="btn-icon"
+              title={theme === "dark" ? "Passer en mode clair" : "Passer en mode sombre"}
+            >
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+
             <div className="user-pill">
               <div className="user-avatar">{user?.username?.[0]?.toUpperCase() || "U"}</div>
               <span className="user-name">{user?.username || "Developer"}</span>
@@ -1074,6 +1202,16 @@ function App() {
 
         {/* Right Nav Utilities */}
         <div className="nav-actions">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="btn-ghost"
+            style={{ width: "32px", height: "32px", padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+            title={theme === "dark" ? "Passer en mode clair" : "Passer en mode sombre"}
+          >
+            {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+
           <button
             className="btn-ghost history-toggle-btn"
             onClick={loadHistory}
@@ -1264,14 +1402,14 @@ function App() {
 
               {(((activeTab === "generate" || activeTab === "intent") && loading) ||
                 (activeTab === "analyze" && isAnalyzing)) && (
-                <button
-                  className="btn-stop"
-                  onClick={stopActiveRequest}
-                  title="Stop the current request"
-                >
-                  <Square size={14} /> Stop
-                </button>
-              )}
+                  <button
+                    className="btn-stop"
+                    onClick={stopActiveRequest}
+                    title="Stop the current request"
+                  >
+                    <Square size={14} /> Stop
+                  </button>
+                )}
 
               <button
                 className="btn-ghost"
