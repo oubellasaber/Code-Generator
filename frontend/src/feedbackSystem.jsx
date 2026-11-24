@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   CheckCircle,
   XCircle,
@@ -11,7 +11,7 @@ import {
   FileCheck,
   Code,
 } from "lucide-react";
-import { VSCodeBlock, tokenizeCodeLine } from "./VSCodeBlock.jsx";
+import { VSCodeBlock, LiveCodeEditor } from "./VSCodeBlock.jsx";
 import "./App.css";
 
 async function readError(response) {
@@ -35,6 +35,13 @@ const FeedbackSystem = ({ token = "" }) => {
   const [code, setCode] = useState("");
   const [isEditing, setIsEditing] = useState(false);
   const [annotations, setAnnotations] = useState([]);
+  const lineNumsRef = useRef(null);
+
+  const syncLineNumsScroll = (e) => {
+    if (lineNumsRef.current) {
+      lineNumsRef.current.scrollTop = e.target.scrollTop;
+    }
+  };
   const [validationResults, setValidationResults] = useState(null);
   const [isValidating, setIsValidating] = useState(false);
   const [isCorrecting, setIsCorrecting] = useState(false);
@@ -45,6 +52,7 @@ const FeedbackSystem = ({ token = "" }) => {
   const [appliedFixes, setAppliedFixes] = useState([]);
   const [highlightedLine, setHighlightedLine] = useState(null);
   const [statusMessage, setStatusMessage] = useState(null); // { type: 'error' | 'success', text: string }
+
   const [validationLanguage, setValidationLanguage] = useState("python");
   const [codeId, setCodeId] = useState("");
 
@@ -109,6 +117,7 @@ main()`;
       setAppliedFixes([]);
     } catch (err) {
       console.error(err);
+
       setStatusMessage({
         type: "error",
         text:
@@ -142,6 +151,7 @@ main()`;
       );
     } catch (err) {
       console.error(err);
+
       setStatusMessage({
         type: "error",
         text:
@@ -227,24 +237,44 @@ main()`;
           <p className="fs-subtitle">
             Validation automatique, corrections et système d&apos;annotations
           </p>
-          <div className="fs-language">
-            <label htmlFor="validation-language">Langage :</label>
-            <select
-              id="validation-language"
-              value={validationLanguage}
-              onChange={(e) => {
-                setValidationLanguage(e.target.value);
-                setAnnotations([]);
-                setValidationResults(null);
-                setCorrectedCode("");
-                setAppliedFixes([]);
-                setCodeId("");
-                setStatusMessage(null);
-              }}
-            >
-              <option value="python">Python</option>
-              <option value="java">Java</option>
-            </select>
+          <div className="fs-language-bar">
+            <span className="fs-lang-label">Langage :</span>
+            <div className="lang-switcher">
+              <button
+                type="button"
+                className={`lang-pill ${validationLanguage === "python" ? "active" : ""}`}
+                onClick={() => {
+                  if (validationLanguage !== "python") {
+                    setValidationLanguage("python");
+                    setAnnotations([]);
+                    setValidationResults(null);
+                    setCorrectedCode("");
+                    setAppliedFixes([]);
+                    setCodeId("");
+                    setStatusMessage(null);
+                  }
+                }}
+              >
+                Python
+              </button>
+              <button
+                type="button"
+                className={`lang-pill ${validationLanguage === "java" ? "active" : ""}`}
+                onClick={() => {
+                  if (validationLanguage !== "java") {
+                    setValidationLanguage("java");
+                    setAnnotations([]);
+                    setValidationResults(null);
+                    setCorrectedCode("");
+                    setAppliedFixes([]);
+                    setCodeId("");
+                    setStatusMessage(null);
+                  }
+                }}
+              >
+                Java
+              </button>
+            </div>
           </div>
         </div>
 
@@ -332,7 +362,7 @@ main()`;
 
               <div className="codeBox">
                 <div className="codeBoxInner">
-                  <div className="lineNums">
+                  <div className="lineNums" ref={lineNumsRef}>
                     {code.split("\n").map((_, idx) => {
                       const lineAnns = getLineAnnotations(idx + 1);
                       const hasAnn = lineAnns.length > 0;
@@ -346,49 +376,18 @@ main()`;
                           <span className={hasAnn ? "lineNum hot" : "lineNum"}>
                             {idx + 1}
                           </span>
-                          {hasAnn ? <span className="pulseDot" /> : null}
+                          {hasAnn ? getAnnotationIcon(lineAnns[0].type) : null}
                         </div>
                       );
                     })}
                   </div>
 
-                  {!isEditing ? (
-                    <div
-                      className="codeAreaHighlight"
-                      onClick={() => setIsEditing(true)}
-                      title="Cliquez pour modifier le code"
-                    >
-                      {code.split("\n").map((line, idx) => {
-                        const parts = tokenizeCodeLine(line);
-                        const isHl = highlightedLine === idx + 1;
-                        return (
-                          <div
-                            key={idx}
-                            className={`codeHighlightLine ${isHl ? "highlighted" : ""}`}
-                          >
-                            {parts.length === 0 ? (
-                              "\u00A0"
-                            ) : (
-                              parts.map((p, pIdx) => (
-                                <span key={pIdx} className={`tok-${p.type}`}>
-                                  {p.text}
-                                </span>
-                              ))
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <textarea
-                      value={code}
-                      onChange={(e) => setCode(e.target.value)}
-                      onBlur={() => setIsEditing(false)}
-                      className="codeArea"
-                      autoFocus
-                      spellCheck={false}
-                    />
-                  )}
+                  <LiveCodeEditor
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    onScroll={syncLineNumsScroll}
+                    highlightedLine={highlightedLine}
+                  />
                 </div>
               </div>
 
@@ -400,9 +399,8 @@ main()`;
                   {annotations.map((ann, index) => (
                     <div
                       key={`${ann.line}-${ann.type}-${index}`}
-                      className={`fs-annotation severity-${ann.severity || "info"} ${
-                        highlightedLine === ann.line ? "is-active" : ""
-                      }`}
+                      className={`fs-annotation severity-${ann.severity || "info"} ${highlightedLine === ann.line ? "is-active" : ""
+                        }`}
                       onMouseEnter={() => setHighlightedLine(ann.line)}
                       onMouseLeave={() => setHighlightedLine(null)}
                     >

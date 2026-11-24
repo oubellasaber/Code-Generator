@@ -111,4 +111,71 @@ export function MarkdownCodeRenderer({ text }) {
   );
 }
 
+/**
+ * LiveCodeEditor: Real-time syntax-highlighted code editor.
+ * The text stays colorized in VS Code Dark+ theme while the user types,
+ * with synchronized scrolling and interactive editing.
+ */
+export function LiveCodeEditor({
+  value = "",
+  onChange,
+  onScroll: parentOnScroll,
+  placeholder = "",
+  className = "",
+  style = {},
+  highlightedLine = null,
+}) {
+  const textareaRef = React.useRef(null);
+  const highlightRef = React.useRef(null);
+
+  const handleScroll = (e) => {
+    if (highlightRef.current) {
+      highlightRef.current.scrollTop = e.target.scrollTop;
+      highlightRef.current.scrollLeft = e.target.scrollLeft;
+    }
+    if (parentOnScroll) {
+      parentOnScroll(e);
+    }
+  };
+
+  const lines = (value || "").split("\n");
+
+  return (
+    <div className={`live-code-editor ${className}`} style={style}>
+      <div ref={highlightRef} className="live-editor-highlight" aria-hidden="true">
+        {lines.map((line, idx) => {
+          const parts = tokenizeCodeLine(line);
+          const isHl = highlightedLine === idx + 1;
+          return (
+            <div
+              key={idx}
+              className={`live-editor-line ${isHl ? "highlighted" : ""}`}
+            >
+              {parts.length === 0 ? (
+                "\u00A0"
+              ) : (
+                parts.map((p, pIdx) => (
+                  <span key={pIdx} className={`tok-${p.type}`}>
+                    {p.text}
+                  </span>
+                ))
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <textarea
+        ref={textareaRef}
+        value={value}
+        onChange={onChange}
+        onScroll={handleScroll}
+        placeholder={placeholder}
+        className="live-editor-textarea"
+        spellCheck={false}
+      />
+    </div>
+  );
+}
+
 export default VSCodeBlock;
