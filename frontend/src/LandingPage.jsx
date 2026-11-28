@@ -1,5 +1,5 @@
 import React from "react";
-import { Code2, ArrowRight, Sun, Moon } from "lucide-react";
+import { ArrowRight, Sun, Moon } from "lucide-react";
 import "./LandingPage.css";
 
 export default function LandingPage({ onOpenLogin, onOpenRegister, theme, onToggleTheme }) {
@@ -9,7 +9,11 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, theme, onTogg
       <header className="landing-navbar">
         <div className="landing-brand">
           <div className="landing-brand-icon">
-            <Code2 size={22} />
+            <img
+              src={`${process.env.PUBLIC_URL || ""}/brain-logo.png`}
+              alt="Code-Generator"
+              className="landing-brand-logo-img"
+            />
           </div>
           <span className="landing-brand-name">Code Generator</span>
         </div>
@@ -45,13 +49,6 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, theme, onTogg
       <main className="landing-main">
         {/* Colonne gauche : Description & CTA */}
         <div className="landing-left">
-          <div className="landing-tag">
-            <div className="landing-tag-icon">
-              <Code2 size={16} />
-            </div>
-            <span className="landing-tag-text">Code Generator</span>
-          </div>
-
           <h1 className="landing-title">
             Votre Assistant IA en <br />
             <span className="title-highlight">Génération de Code</span>
@@ -80,7 +77,7 @@ export default function LandingPage({ onOpenLogin, onOpenRegister, theme, onTogg
         <div className="landing-right">
           <div className="landing-logo-container">
             <img
-              src={`${process.env.PUBLIC_URL || ""}/logo-codegen.png`}
+              src={`${process.env.PUBLIC_URL || ""}/logo-codegen.png?v=2`}
               alt="Code Generator - AI Code Assistant"
               className="landing-illustration-logo"
             />
