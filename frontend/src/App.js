@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import axios from "axios";
 import {
-  Code2,
   Sparkles,
   Terminal,
   Search,
@@ -812,10 +811,10 @@ function App() {
 
           <div className="auth-brand">
             <div className="brand-badge">
-              <Code2 size={24} className="brand-icon" />
+              <img src={`${process.env.PUBLIC_URL || ""}/brain-logo.png`} alt="Code-Generator" className="auth-brand-logo-img" />
             </div>
-            <h2>CodeGenerator</h2>
-            <p>AI-powered code generation, analysis & automated review</p>
+            <h2>Code-Generator</h2>
+            <p>AI-powered code generation, analysis &amp; automated review</p>
           </div>
 
           <div className="auth-tabs">
@@ -825,6 +824,11 @@ function App() {
                 setIsLogin(true);
                 setAuthView("login");
                 setAuthError("");
+                setUsername("");
+                setPassword("");
+                setEmail("");
+                setConfirmPassword("");
+                setShowPassword(false);
               }}
             >
               Sign In
@@ -835,6 +839,11 @@ function App() {
                 setIsLogin(false);
                 setAuthView("register");
                 setAuthError("");
+                setUsername("");
+                setPassword("");
+                setEmail("");
+                setConfirmPassword("");
+                setShowPassword(false);
               }}
             >
               Create Account
@@ -959,9 +968,9 @@ function App() {
         <header className="top-nav">
           <div className="nav-brand">
             <div className="nav-logo">
-              <Terminal size={18} />
+              <img src={`${process.env.PUBLIC_URL || ""}/brain-logo.png`} alt="Code-Generator" className="nav-logo-img" />
             </div>
-            <span className="nav-title">CodeIntel</span>
+            <span className="nav-title">Code-Generator</span>
           </div>
 
           <div className="nav-center">
@@ -1006,9 +1015,9 @@ function App() {
       <header className="top-nav">
         <div className="nav-brand">
           <div className="nav-logo">
-            <Code2 size={18} />
+            <img src={`${process.env.PUBLIC_URL || ""}/brain-logo.png`} alt="Code-Generator" className="nav-logo-img" />
           </div>
-          <span className="nav-title">CodeIntel</span>
+          <span className="nav-title">Code-Generator</span>
         </div>
 
         {/* Center Segmented Nav */}

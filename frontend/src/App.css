@@ -1,8 +1,3 @@
-/* ===================================================================
-   CODEINTEL — MODERN DEVELOPER AI PLATFORM (CURSOR & LINEAR INSPIRED)
-   Clean, Minimal, High-Performance Dark Theme
-   =================================================================== */
-
 @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap');
 
 :root, [data-theme="dark"] {
@@ -40,6 +35,21 @@
   --accent-emerald: #10b981;
   --accent-amber: #f59e0b;
   --accent-rose: #f43f5e;
+
+  /* Danger / Error tokens */
+  --text-danger: #fca5a5;
+  --bg-danger-subtle: rgba(239, 68, 68, 0.15);
+  --border-danger: rgba(239, 68, 68, 0.3);
+
+  /* Info / Notice tokens */
+  --text-info: #7dd3fc;
+  --bg-info-subtle: rgba(14, 165, 233, 0.15);
+  --border-info: rgba(14, 165, 233, 0.35);
+
+  /* Success tokens */
+  --text-success: #6ee7b7;
+  --bg-success-subtle: rgba(16, 185, 129, 0.15);
+  --border-success: rgba(16, 185, 129, 0.3);
 
   /* Radii */
   --radius-sm: 6px;
@@ -81,6 +91,21 @@
   --accent-emerald: #059669;
   --accent-amber: #d97706;
   --accent-rose: #e11d48;
+
+  /* Danger / Error tokens */
+  --text-danger: #dc2626;
+  --bg-danger-subtle: #fef2f2;
+  --border-danger: #fca5a5;
+
+  /* Info / Notice tokens */
+  --text-info: #0284c7;
+  --bg-info-subtle: #f0f9ff;
+  --border-info: #bae6fd;
+
+  /* Success tokens */
+  --text-success: #059669;
+  --bg-success-subtle: #ecfdf5;
+  --border-success: #a7f3d0;
 }
 
 /* ===== RESET & BASE ===== */
@@ -155,12 +180,19 @@ button, input, select, textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   border-radius: var(--radius-sm);
-  background: linear-gradient(135deg, #6366f1 0%, #3b82f6 100%);
-  color: #fff;
-  box-shadow: 0 0 12px var(--accent-glow);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.nav-logo-img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
 }
 
 .nav-title {
@@ -241,9 +273,9 @@ button, input, select, textarea {
 }
 
 .btn-ghost:hover {
-  color: #fff;
+  color: var(--text-primary);
   border-color: var(--border-default);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--bg-surface-hover);
 }
 
 .btn-icon {
@@ -261,9 +293,9 @@ button, input, select, textarea {
 }
 
 .btn-icon:hover {
-  color: #fff;
+  color: var(--text-primary);
   border-color: var(--border-default);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--bg-surface-hover);
 }
 
 .user-pill {
@@ -296,7 +328,7 @@ button, input, select, textarea {
 }
 
 .nav-back-btn {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
   padding: 6px 14px;
@@ -308,7 +340,8 @@ button, input, select, textarea {
 }
 
 .nav-back-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
 }
 
 /* ===== MAIN WORKSPACE BODY ===== */
@@ -369,7 +402,7 @@ button, input, select, textarea {
 /* Language Switcher Pill Bar */
 .lang-switcher {
   display: inline-flex;
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   padding: 2px;
@@ -389,7 +422,8 @@ button, input, select, textarea {
 }
 
 .lang-pill:hover {
-  color: #fff;
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
 }
 
 .lang-pill.active {
@@ -407,7 +441,7 @@ button, input, select, textarea {
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--bg-surface-elevated);
   border: 1px dashed var(--border-default);
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -417,9 +451,9 @@ button, input, select, textarea {
 }
 
 .pdf-upload-btn:hover {
-  color: #fff;
+  color: var(--text-primary);
   border-color: var(--accent-primary);
-  background: rgba(99, 102, 241, 0.08);
+  background: var(--primary-subtle);
 }
 
 .pdf-upload-btn input[type="file"] {
@@ -522,7 +556,7 @@ button, input, select, textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
   font-weight: 500;
@@ -534,8 +568,9 @@ button, input, select, textarea {
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--bg-surface-hover);
   border-color: var(--border-default);
+  color: var(--text-primary);
 }
 
 .btn-stop {
@@ -578,7 +613,7 @@ button, input, select, textarea {
 /* Quick Prompts Bar */
 .quick-prompts-bar {
   padding: 8px 16px;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--bg-surface-elevated);
   border-top: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
@@ -606,7 +641,7 @@ button, input, select, textarea {
   white-space: nowrap;
   font-size: 12px;
   color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   padding: 4px 10px;
@@ -615,9 +650,9 @@ button, input, select, textarea {
 }
 
 .prompt-chip:hover {
-  background: rgba(99, 102, 241, 0.1);
-  border-color: rgba(99, 102, 241, 0.3);
-  color: #fff;
+  background: var(--primary-subtle);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 /* ===== RIGHT OUTPUT PANE ===== */
@@ -633,10 +668,10 @@ button, input, select, textarea {
 .toast-banner {
   margin: 12px 16px 0;
   padding: 10px 14px;
-  background: rgba(239, 68, 68, 0.12);
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  background: var(--bg-danger-subtle);
+  border: 1px solid var(--border-danger);
   border-radius: var(--radius-sm);
-  color: #fca5a5;
+  color: var(--text-danger);
   font-size: 13px;
   display: flex;
   align-items: center;
@@ -647,7 +682,7 @@ button, input, select, textarea {
 .toast-close {
   background: transparent;
   border: none;
-  color: #fca5a5;
+  color: var(--text-danger);
   cursor: pointer;
 }
 
@@ -744,7 +779,7 @@ button, input, select, textarea {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
@@ -755,8 +790,8 @@ button, input, select, textarea {
 }
 
 .btn-icon-labeled:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
   border-color: var(--border-default);
 }
 
@@ -772,13 +807,13 @@ button, input, select, textarea {
   flex: 1 1 0;
   min-height: 0;
   overflow: auto;
-  background: #1e1e1e; /* VS Code dark background */
+  background: var(--bg-editor);
   padding: 12px 0;
 }
 
 /* ===== VS CODE SYNTAX HIGHLIGHTING & MACOS FONT ===== */
 .vscode-container {
-  background: #1e1e1e;
+  background: var(--bg-editor);
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 22px;
@@ -817,7 +852,7 @@ button, input, select, textarea {
   flex: 1;
   padding-right: 24px;
   white-space: pre;
-  color: #d4d4d4;
+  color: var(--text-primary);
   font-family: var(--font-mono);
   tab-size: 4;
 }
@@ -867,7 +902,7 @@ button, input, select, textarea {
   flex: 1;
   width: 100%;
   height: 100%;
-  background: #1e1e1e;
+  background: var(--bg-editor);
   overflow: hidden;
 }
 
@@ -916,7 +951,7 @@ button, input, select, textarea {
   line-height: 22px;
   color: transparent !important;
   -webkit-text-fill-color: transparent !important;
-  caret-color: #ffffff;
+  caret-color: var(--text-primary);
   background: transparent;
   border: none;
   outline: none;
@@ -934,8 +969,8 @@ button, input, select, textarea {
 }
 
 .live-editor-textarea::placeholder {
-  color: #64748b;
-  -webkit-text-fill-color: #64748b;
+  color: var(--text-muted);
+  -webkit-text-fill-color: var(--text-muted);
 }
 
 /* Explanation Walkthrough */
@@ -1080,9 +1115,9 @@ button, input, select, textarea {
 }
 
 .analysis-item-card.error {
-  border-color: rgba(239, 68, 68, 0.3);
-  background: rgba(239, 68, 68, 0.08);
-  color: #fca5a5;
+  border-color: var(--border-danger);
+  background: var(--bg-danger-subtle);
+  color: var(--text-danger);
   font-size: 13px;
 }
 
@@ -1157,7 +1192,7 @@ button, input, select, textarea {
 
 .card-content-block.code-mode pre {
   font-family: var(--font-mono);
-  color: #86efac;
+  color: var(--text-success);
 }
 
 /* ===== HISTORY DRAWER ===== */
@@ -1199,7 +1234,7 @@ button, input, select, textarea {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #fff;
+  color: var(--text-primary);
   font-weight: 600;
 }
 
@@ -1301,13 +1336,19 @@ button, input, select, textarea {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 80px;
+  height: 80px;
   border-radius: var(--radius-md);
-  background: linear-gradient(135deg, #6366f1 0%, #3b82f6 100%);
-  color: #fff;
   margin-bottom: 14px;
-  box-shadow: 0 0 20px var(--accent-glow);
+  overflow: hidden;
+}
+
+.auth-brand-logo-img {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
 }
 
 .auth-brand h2 {
@@ -1354,10 +1395,10 @@ button, input, select, textarea {
 
 .auth-error-banner {
   padding: 8px 12px;
-  background: rgba(239, 68, 68, 0.15);
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  background: var(--bg-danger-subtle);
+  border: 1px solid var(--border-danger);
   border-radius: var(--radius-sm);
-  color: #fca5a5;
+  color: var(--text-danger);
   font-size: 12.5px;
   margin-bottom: 16px;
 }
@@ -1416,7 +1457,7 @@ button, input, select, textarea {
 }
 
 .password-toggle-btn:hover {
-  color: #fff;
+  color: var(--text-primary);
 }
 
 .input-wrapper input:focus {
@@ -1472,7 +1513,7 @@ button, input, select, textarea {
 .fs-title {
   font-size: 22px;
   font-weight: 700;
-  color: #fff;
+  color: var(--text-primary);
 }
 
 .fs-subtitle {
@@ -1505,15 +1546,15 @@ button, input, select, textarea {
 }
 
 .fs-status-success {
-  background: rgba(16, 185, 129, 0.15);
-  border: 1px solid rgba(16, 185, 129, 0.3);
-  color: #6ee7b7;
+  background: var(--bg-success-subtle);
+  border: 1px solid var(--border-success);
+  color: var(--text-success);
 }
 
 .fs-status-error {
-  background: rgba(239, 68, 68, 0.15);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  color: #fca5a5;
+  background: var(--bg-danger-subtle);
+  border: 1px solid var(--border-danger);
+  color: var(--text-danger);
 }
 
 .fs-status-dismiss {
@@ -1552,7 +1593,7 @@ button, input, select, textarea {
 .fs-cardTitle {
   font-size: 15px;
   font-weight: 600;
-  color: #fff;
+  color: var(--text-primary);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1604,7 +1645,7 @@ button, input, select, textarea {
 .codeBox {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: #1e1e1e;
+  background: var(--bg-editor);
   overflow: hidden;
   margin-bottom: 16px;
 }
@@ -1618,8 +1659,8 @@ button, input, select, textarea {
 
 .lineNums {
   width: 48px;
-  background: #1e1e1e;
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--bg-editor);
+  border-right: 1px solid var(--border-subtle);
   padding: 12px 0;
   user-select: none;
   font-family: var(--font-mono);
@@ -1659,7 +1700,7 @@ button, input, select, textarea {
   background: transparent;
   border: none;
   outline: none;
-  color: #d4d4d4;
+  color: var(--text-primary);
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 22px;
@@ -1743,7 +1784,7 @@ button, input, select, textarea {
 .pillScore {
   font-weight: 700;
   font-size: 13.5px;
-  color: #fff;
+  color: var(--text-primary);
 }
 
 .barBg {
@@ -1779,7 +1820,7 @@ button, input, select, textarea {
   background: var(--bg-canvas);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  color: #fff;
+  color: var(--text-primary);
   font-size: 13px;
   outline: none;
 }
@@ -1807,7 +1848,7 @@ button, input, select, textarea {
   margin: 0;
   font-family: var(--font-mono);
   font-size: 13px;
-  color: #86efac;
+  color: var(--text-success);
   white-space: pre-wrap;
 }
 
@@ -1823,7 +1864,7 @@ button, input, select, textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #6ee7b7;
+  color: var(--text-success);
   font-size: 13px;
   margin-bottom: 4px;
 }
@@ -1844,10 +1885,10 @@ button, input, select, textarea {
 
 .auth-notice-banner {
   padding: 10px 14px;
-  background: rgba(14, 165, 233, 0.15);
-  border: 1px solid rgba(14, 165, 233, 0.35);
+  background: var(--bg-info-subtle);
+  border: 1px solid var(--border-info);
   border-radius: var(--radius-sm);
-  color: #7dd3fc;
+  color: var(--text-info);
   font-size: 13px;
   margin-bottom: 16px;
   line-height: 1.4;
@@ -1917,7 +1958,7 @@ button, input, select, textarea {
 }
 
 .back-to-login:hover {
-  color: #fff;
+  color: var(--text-primary);
 }
 
 .verified-badge {
@@ -1930,4 +1971,21 @@ button, input, select, textarea {
 .verified-icon {
   filter: drop-shadow(0 0 4px rgba(16, 185, 129, 0.4));
 }
+
+/* ==========================================================================
+   Light Mode Syntax Highlighting Overrides
+   Override VS Code Dark+ tokens so code is readable on white bg-editor
+   ========================================================================== */
+[data-theme="light"] .tok-plain,
+[data-theme="light"] .vscode-line-code { color: #1e1e1e; }
+
+[data-theme="light"] .tok-keyword { color: #0000ff; }
+[data-theme="light"] .tok-control { color: #af00db; }
+[data-theme="light"] .tok-string  { color: #a31515; }
+[data-theme="light"] .tok-comment { color: #008000; }
+[data-theme="light"] .tok-number  { color: #098658; }
+[data-theme="light"] .tok-function { color: #795e26; }
+[data-theme="light"] .tok-type    { color: #267f99; }
+[data-theme="light"] .tok-constant { color: #0000ff; }
+[data-theme="light"] .vscode-line-num { color: #6e7681; }
 
